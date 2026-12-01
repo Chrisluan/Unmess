@@ -52,6 +52,7 @@ public static class DependencyInjection
             options.UseMySQL(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString ?? string.Empty));
         services.AddScoped<IUnmessDbContext>(provider => provider.GetRequiredService<UnmessDbContext>());
         services.AddScoped<IFonteDeMetricas, FonteDeMetricasMySql>();
+        services.AddScoped<Unmess.Application.Crm.ISequenciador, SequenciadorMySql>();
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();

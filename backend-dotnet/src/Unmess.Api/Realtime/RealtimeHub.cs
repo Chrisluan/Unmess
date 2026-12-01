@@ -24,6 +24,7 @@ public sealed class RealtimeHub(
         if (usuario?.EmpresaId is { } empresaId)
         {
             await JoinAsync(RealtimeRooms.Company(empresaId));
+            await JoinAsync(await PodeVerValoresAsync(usuario.Id) ? RealtimeRooms.ComValores(empresaId) : RealtimeRooms.SemValores(empresaId));
             if (presence.Connect(usuario.Id, Context.ConnectionId))
             {
                 await SetPresenceAsync(usuario.Id, empresaId, true);
@@ -70,6 +71,21 @@ public sealed class RealtimeHub(
     {
         membership.Join(Context.ConnectionId, room);
         return Groups.AddToGroupAsync(Context.ConnectionId, room);
+    }
+
+    private async Task<bool> PodeVerValoresAsync(int usuarioId)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var acesso = await scope.ServiceProvider.GetRequiredService<Unmess.Application.Permissoes.ResolvedorDePermissoes>().ResolverAsync(usuarioId, Context.ConnectionAborted);
+            return acesso.Permissoes.Contains("crm:viewValues");
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not resolve value visibility");
+            return false;
+        }
     }
 
     private async Task SetPresenceAsync(int usuarioId, int empresaId, bool online)

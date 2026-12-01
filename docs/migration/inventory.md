@@ -15,7 +15,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | CORS (rede local, Tailscale, `PUBLIC_ORIGINS`) | ✅ | |
 | Limite de requisições (600/min) e de tentativas de login (10 falhas/15 min) | ✅ | |
 | Arquivos em `/public` e upload com lista de tipos permitidos | ✅ | |
-| Tempo real | ✅ base | SignalR em `/socket` com as mesmas salas e presença; falta o adaptador no frontend |
+| Tempo real | ✅ base | SignalR em `/socket` com as mesmas salas (inclusive com/sem valores do CRM) e presença; falta o adaptador no frontend |
 
 ## Rotas
 
@@ -40,7 +40,9 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | whatsapp / sessions | CRUD de conexões + iniciar/reiniciar/remover sessão via gateway | ✅ |
 | api externa | `POST /api/messages/send` | ⏳ |
 | dashboard | `GET /dashboard/metrics` | ⏳ |
-| crm | quadros, etapas, negócios, itens, atividades, ordem de serviço (31 rotas) | ⏳ |
+| crm: quadros e etapas | `/boards` e `/pipeline-stages` (10 rotas) | ✅ (quadros padrão, funil único, destinos de etapa e as regras de consistência) |
+| crm: negócios | `/deals` (lista, `buscar`, `indicadores`, `summary`, detalhe, criar, editar, mover, vincular ticket, excluir), `/tickets/:id/deals`, `motivos-de-perda`, `tipos-de-tarefa`, `condicoes-de-pagamento` | ✅ (escopo de quadro e responsável em toda rota com `:dealId`, sigilo de valores e custos, numeração de orçamento e pedido na mesma tabela `Sequences`, avanço entre quadros e geração de pedido) |
+| crm: itens, atividades, anexos, pedidos, documentos e trilha | 21 rotas | ⏳ |
 
 ## Fora das rotas
 

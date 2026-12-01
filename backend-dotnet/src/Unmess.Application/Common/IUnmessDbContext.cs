@@ -46,6 +46,15 @@ public interface IUnmessDbContext
     DbSet<Figurinha> Figurinhas { get; }
     DbSet<Mensagem> Mensagens { get; }
     DbSet<Negocio> Negocios { get; }
+    DbSet<ItemDoNegocio> ItensDeNegocio { get; }
+    DbSet<ItemDoPedido> ItensDePedido { get; }
+    DbSet<AtividadeDoNegocio> AtividadesDeNegocio { get; }
+    DbSet<AnexoDoNegocio> AnexosDeNegocio { get; }
+    DbSet<NegocioTicket> NegociosTickets { get; }
+    DbSet<EtiquetaDoNegocio> EtiquetasDeNegocio { get; }
+    DbSet<Pedido> Pedidos { get; }
+    DbSet<CondicaoDePagamento> CondicoesDePagamento { get; }
+    DbSet<Sequencia> Sequencias { get; }
     DbSet<ContaFinanceira> ContasFinanceiras { get; }
     DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca { get; }
     DbSet<Insumo> Insumos { get; }

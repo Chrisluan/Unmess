@@ -25,6 +25,7 @@ public sealed class Cliente : Entidade
     public string? Origem { get; set; }
     public string Situacao { get; set; } = "lead";
     public string? Observacoes { get; set; }
+    public string? IdsNoGateway { get; set; }
     public int? ContatoId { get; set; }
     public Contato? Contato { get; set; }
     public int? ResponsavelId { get; set; }
