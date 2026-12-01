@@ -12,7 +12,7 @@ public static class CorpoDoCatalogo
     public static double Numero(JsonNode? valor) => valor switch
     {
         null => 0,
-        JsonValue v when v.GetValueKind() == JsonValueKind.Number => v.GetValue<double>(),
+        JsonValue v when v.GetValueKind() == JsonValueKind.Number => double.Parse(v.ToJsonString(), CultureInfo.InvariantCulture),
         JsonValue v when v.GetValueKind() == JsonValueKind.True => 1,
         JsonValue v when v.GetValueKind() == JsonValueKind.False => 0,
         JsonValue v when v.GetValueKind() == JsonValueKind.String => DeTexto(v.GetValue<string>()),
@@ -31,7 +31,7 @@ public static class CorpoDoCatalogo
         null => false,
         JsonValue v when v.GetValueKind() == JsonValueKind.True => true,
         JsonValue v when v.GetValueKind() == JsonValueKind.False => false,
-        JsonValue v when v.GetValueKind() == JsonValueKind.Number => v.GetValue<double>() is var n && n != 0 && !double.IsNaN(n),
+        JsonValue v when v.GetValueKind() == JsonValueKind.Number => Numero(v) is var n && n != 0 && !double.IsNaN(n),
         JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>().Length > 0,
         _ => true
     };
@@ -62,7 +62,7 @@ public static class CorpoDoCatalogo
         if (!dados.TryGetPropertyValue(campo, out var valor)) return;
         var numero = valor switch
         {
-            JsonValue v when v.GetValueKind() == JsonValueKind.Number => v.GetValue<double>(),
+            JsonValue v when v.GetValueKind() == JsonValueKind.Number => Numero(v),
             JsonValue v when v.GetValueKind() == JsonValueKind.String && v.GetValue<string>().Trim() is { Length: > 0 } t
                 && double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) => n,
             _ => double.NaN

@@ -61,6 +61,10 @@ public interface IUnmessDbContext
     DbSet<ContaAPagar> ContasAPagar { get; }
     DbSet<CategoriaFinanceira> CategoriasFinanceiras { get; }
     DbSet<Fornecedor> Fornecedores { get; }
+    DbSet<SessaoDeCaixa> SessoesDeCaixa { get; }
+    DbSet<MovimentoDeCaixa> MovimentosDeCaixa { get; }
+    DbSet<VendaDeBalcao> VendasDeBalcao { get; }
+    DbSet<ItemDaVendaDeBalcao> ItensDeVendaDeBalcao { get; }
     DbSet<Unmess.Domain.Produtos.Acabamento> Acabamentos { get; }
     DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca { get; }
     DbSet<Insumo> Insumos { get; }

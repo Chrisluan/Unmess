@@ -99,6 +99,27 @@ public static class FinanceiroEndpoints
         financeiro.MapGet("/metricas", async (string? de, string? ate, FluxoEMetricasService servico, CancellationToken ct) => Results.Ok(await servico.MetricasAsync(de, ate, ct)))
             .RequireCompanyPermission("finance:cashflow");
 
+        var pdv = endpoints.MapGroup("/pdv").RequireAuthorization();
+        pdv.MapGet("/caixas", async (FrenteDeCaixaService servico, CancellationToken ct) => Results.Ok(await servico.CaixasAsync(ct)))
+            .RequireCompanyPermission("finance:pos");
+        pdv.MapGet("/atual", async (string? accountId, FrenteDeCaixaService servico, CancellationToken ct) => Results.Ok(await servico.AtualAsync(accountId, ct)))
+            .RequireCompanyPermission("finance:pos");
+        pdv.MapPost("/abrir", async (JsonObject? corpo, FrenteDeCaixaService servico, CancellationToken ct) =>
+                Results.Json(await servico.AbrirAsync(corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:pos");
+        pdv.MapGet("/historico", async (string? accountId, string? de, string? ate, FrenteDeCaixaService servico, CancellationToken ct) =>
+                Results.Ok(await servico.HistoricoAsync(accountId, de, ate, ct)))
+            .RequireCompanyPermission("finance:posAudit");
+        pdv.MapPost("/{sessionId:int}/movimentos", async (int sessionId, JsonObject? corpo, FrenteDeCaixaService servico, CancellationToken ct) =>
+                Results.Json(await servico.MovimentarAsync(sessionId, corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:pos");
+        pdv.MapPost("/{sessionId:int}/vendas", async (int sessionId, JsonObject? corpo, FrenteDeCaixaService servico, CancellationToken ct) =>
+                Results.Json(await servico.VenderAsync(sessionId, corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:pos");
+        pdv.MapPut("/{sessionId:int}/fechar", async (int sessionId, JsonObject? corpo, FrenteDeCaixaService servico, CancellationToken ct) =>
+                Results.Ok(await servico.FecharAsync(sessionId, corpo ?? [], ct)))
+            .RequireCompanyPermission("finance:pos");
+
         return endpoints;
     }
 }

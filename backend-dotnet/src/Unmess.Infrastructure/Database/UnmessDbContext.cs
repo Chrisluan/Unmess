@@ -68,6 +68,10 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();
     public DbSet<CategoriaFinanceira> CategoriasFinanceiras => Set<CategoriaFinanceira>();
     public DbSet<Fornecedor> Fornecedores => Set<Fornecedor>();
+    public DbSet<SessaoDeCaixa> SessoesDeCaixa => Set<SessaoDeCaixa>();
+    public DbSet<MovimentoDeCaixa> MovimentosDeCaixa => Set<MovimentoDeCaixa>();
+    public DbSet<VendaDeBalcao> VendasDeBalcao => Set<VendaDeBalcao>();
+    public DbSet<ItemDaVendaDeBalcao> ItensDeVendaDeBalcao => Set<ItemDaVendaDeBalcao>();
     public DbSet<Acabamento> Acabamentos => Set<Acabamento>();
     public DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca => Set<IntegracaoDeCobranca>();
     public DbSet<Insumo> Insumos => Set<Insumo>();
@@ -664,6 +668,62 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.ContaAPagarId).HasColumnName("payableId");
             entity.Property(item => item.CategoriaId).HasColumnName("categoryId");
             entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<SessaoDeCaixa>(entity =>
+        {
+            Table(entity, "CashSessions");
+            entity.Property(item => item.Situacao).HasColumnName("status");
+            entity.Property(item => item.AbertaEm).HasColumnName("openedAt");
+            entity.Property(item => item.ValorDeAbertura).HasColumnName("openingAmount").HasPrecision(15, 2);
+            entity.Property(item => item.FechadaEm).HasColumnName("closedAt");
+            entity.Property(item => item.ValorContado).HasColumnName("closingAmount").HasPrecision(15, 2);
+            entity.Property(item => item.ValorEsperado).HasColumnName("expectedAmount").HasPrecision(15, 2);
+            entity.Property(item => item.Diferenca).HasColumnName("difference").HasPrecision(15, 2);
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
+            entity.Property(item => item.ContaId).HasColumnName("accountId");
+            entity.Property(item => item.AbertaPorId).HasColumnName("openedById");
+            entity.Property(item => item.FechadaPorId).HasColumnName("closedById");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<MovimentoDeCaixa>(entity =>
+        {
+            Table(entity, "CashMovements");
+            entity.Property(item => item.Direcao).HasColumnName("direction");
+            entity.Property(item => item.Valor).HasColumnName("amount").HasPrecision(15, 2);
+            entity.Property(item => item.Motivo).HasColumnName("reason");
+            entity.Property(item => item.SessaoId).HasColumnName("sessionId");
+            entity.Property(item => item.LancamentoId).HasColumnName("entryId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<VendaDeBalcao>(entity =>
+        {
+            Table(entity, "CashSales");
+            entity.Property(item => item.Numero).HasColumnName("number");
+            entity.Property(item => item.Total).HasColumnName("total").HasPrecision(15, 2);
+            entity.Property(item => item.Desconto).HasColumnName("discount").HasPrecision(15, 2);
+            entity.Property(item => item.Forma).HasColumnName("method");
+            entity.Property(item => item.SessaoId).HasColumnName("sessionId");
+            entity.Property(item => item.ClienteId).HasColumnName("customerId");
+            entity.Property(item => item.ContaAReceberId).HasColumnName("receivableId");
+            entity.Property(item => item.LancamentoId).HasColumnName("entryId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<ItemDaVendaDeBalcao>(entity =>
+        {
+            Table(entity, "CashSaleItems");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Quantidade).HasColumnName("quantity").HasPrecision(12, 3);
+            entity.Property(item => item.PrecoUnitario).HasColumnName("unitPrice").HasPrecision(15, 2);
+            entity.Property(item => item.Total).HasColumnName("total").HasPrecision(15, 2);
+            entity.Property(item => item.VendaId).HasColumnName("saleId");
+            entity.Property(item => item.ProdutoId).HasColumnName("productId");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
 

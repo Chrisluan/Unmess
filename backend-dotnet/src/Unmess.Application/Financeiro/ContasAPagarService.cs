@@ -97,10 +97,10 @@ public sealed class ContasAPagarService(
         var descricao = Texto(corpo["description"])?.Trim();
         if (string.IsNullOrEmpty(descricao)) throw new AppException("ERR_DESCRIPTION_REQUIRED");
         if (!Verdadeiro(corpo["dueDate"])) throw new AppException("ERR_DUE_DATE_REQUIRED");
-        var valor = Numero(corpo["amount"] ?? JsonValue.Create(double.NaN));
+        var valor = (corpo["amount"] is { } quantia ? Numero(quantia) : double.NaN);
         if (!(valor > 0)) throw new AppException("ERR_INVALID_AMOUNT");
         var vencimento = Calendario.Ler(Texto(corpo["dueDate"])) ?? throw new AppException("ERR_DUE_DATE_REQUIRED");
-        var meses = Numero(corpo["repetirMeses"] ?? JsonValue.Create(double.NaN));
+        var meses = (corpo["repetirMeses"] is { } repetir ? Numero(repetir) : double.NaN);
         var repeticoes = (int)Math.Max(1, Math.Min(double.IsFinite(meses) && meses != 0 ? Math.Floor(meses) : 1, 60));
 
         var documento = Verdadeiro(corpo["document"]) ? Texto(corpo["document"]) : null;

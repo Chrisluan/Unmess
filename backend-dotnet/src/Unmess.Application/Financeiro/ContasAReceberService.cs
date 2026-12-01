@@ -334,14 +334,14 @@ public sealed class ContasAReceberService(
         return new JsonObject { ["entry"] = lancamento };
     }
 
-    public async Task<int?> ExigirContaNoEscopoAsync(JsonNode? valor, CancellationToken cancellationToken)
+    public async Task<int?> ExigirContaNoEscopoAsync(JsonNode? valor, CancellationToken cancellationToken, string oQue = "Esta conta")
     {
         var numero = valor is null ? double.NaN : Numero(valor);
         int? id = double.IsFinite(numero) && numero == Math.Floor(numero) && Math.Abs(numero) <= int.MaxValue ? (int)numero : null;
         var acesso = await permissoes.ResolverAsync(usuarioAtual.Exigir().Id, cancellationToken);
         var escopo = acesso.Escopos.GetValueOrDefault("account");
         var alcanca = escopo is not null && (id is { } i ? escopo.Alcanca(i) : !double.IsNaN(numero) || escopo.Irrestrito);
-        if (!alcanca) throw AppException.Forbidden(ForaDoEscopoDaConta);
+        if (!alcanca) throw AppException.Forbidden($"{oQue} não está no seu acesso. Peça a quem administra o sistema para incluí-lo.");
         return id;
     }
 
