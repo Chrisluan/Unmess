@@ -44,9 +44,10 @@ public static class AuthEndpoints
                 WriteRefreshCookie(context, result.RefreshToken);
                 return Results.Ok(result);
             }
-            catch (AppException)
+            catch (AppException exception)
             {
                 context.Response.Cookies.Delete(RefreshCookie);
+                if (exception is EmpresaBloqueadaException) throw;
                 throw AppException.Unauthorized(ErrorCodes.SessionExpired);
             }
         });

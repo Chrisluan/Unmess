@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<Crm.PedidoService>();
         services.AddScoped<Consistencia.MotorDeConsistencia>();
         services.AddScoped<EmpresaService>();
+        services.AddScoped<FaturamentoService>();
+        services.AddScoped<PainelDaPlataformaService>();
         services.AddScoped<LeitorDeConfiguracoes>();
         services.AddScoped<ConfiguracaoService>();
         services.AddScoped<FilaService>();
@@ -82,6 +84,7 @@ public static class DependencyInjection
         services.AddScoped<JanelaDeAtendimento>();
         services.AddScoped<ModeloDeMensagemService>();
         services.AddHostedService<TarefasEmSegundoPlano>();
+        services.AddHostedService<BloqueioPorInadimplencia>();
         return services;
     }
 }

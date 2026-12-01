@@ -24,7 +24,9 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | auth | `POST /auth/login`, `POST /auth/refresh_token`, `DELETE /auth/logout`, `POST /auth/select-company` | ✅ |
 | users | `GET/POST /users`, `GET/PUT/DELETE /users/:id` | ✅ (ao excluir, tickets abertos voltam a `pending`; os eventos de ticket entram com o módulo de tickets) |
 | access | `me`, `catalog`, CRUD de `roles`, `GET/PUT users/:id` | ✅ (respostas idênticas às do Node; `/permission-groups` removido como no Node) |
-| companies | CRUD (super), `GET/PUT /company/branding` e `GET/PUT /company/dados` | ✅ (empresa nova nasce com o cargo Administrador e os 4 motivos de encerramento padrão) |
+| companies | CRUD (super), `GET/PUT /company/branding` e `GET/PUT /company/dados` | ✅ (empresa nova nasce com o cargo Administrador e os 4 motivos de encerramento padrão; campos de cobrança, resumo de usuários e faturas vencidas na lista, filtro por situação; login e renovação recusados para empresa suspensa) |
+| painel do super | `GET /companies/:id/users`, `GET /companies/:id/roles`, `PUT /companies/:id/users/:userId`, `PUT /companies/:id/access` | ✅ (bloquear derruba as sessões, a não ser com `encerrarSessoes: false`; cargos de empresa inexistente dão 404 no .NET) |
+| faturas das empresas | `GET/POST /companies/:id/invoices`, `PUT /invoices/:id/pay`, `unpay`, `cancel`, `sync`, `POST /billing/webhook/asaas` | ✅ (Asaas pela chave `Asaas:ApiKey` ou `ASAAS_API_KEY`, emissão manual sem chave, fatura que falha fica registrada com o motivo, webhook pelo segredo `asaas-access-token`, pagamento reativa quem foi bloqueado por atraso) |
 | settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key`, `POST /settings/userApiToken/gerar`, `GET /configuracao/saude` | ✅ (catálogo de configurações e motor de consistência com as 18 regras; mudar `precoModo`/`precoPercentual` refaz os preços calculados na mesma transação) |
 | queues | CRUD `/queue` | ✅ |
 | tags | CRUD `/tags` e `PUT /tickets/:id/tags` | ✅ |
@@ -55,6 +57,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | Item | Situação |
 | --- | --- |
 | Eventos do gateway → contatos, tickets e mensagens | ✅ (fila por opção, saudação, fora do horário, vCard, grupos, LID com fusão de tickets, mensagens, clientes e negócios; envio religa ticket sem conexão) |
+| Job de bloqueio por inadimplência | ✅ (30 s depois de subir e a cada hora: suspende quem tem `blockWhenOverdue` e fatura vencida além da tolerância, reativa só quem o próprio job bloqueou, marca faturas vencidas) |
 | Job de fechar tickets inativos | ✅ (a cada 5 min, com o motivo padrão; suspenso se o motivo é obrigatório e não há padrão) |
 | Adaptador SignalR no frontend (`frontend/src/services/socket-io.js`) | ⏳ |
 | Troca do frontend para o .NET e remoção da pasta `backend/` | ⏳ |

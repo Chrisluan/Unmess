@@ -32,6 +32,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public const string UpdatedAtShadow = "AtualizadoEm";
 
     public DbSet<Empresa> Empresas => Set<Empresa>();
+    public DbSet<FaturaDaEmpresa> FaturasDeEmpresas => Set<FaturaDaEmpresa>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<GrupoDePermissao> GruposDePermissao => Set<GrupoDePermissao>();
     public DbSet<Cargo> Cargos => Set<Cargo>();
@@ -109,6 +110,35 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Ramo).HasColumnName("segment");
             entity.Property(item => item.RazaoSocial).HasColumnName("legalName");
             entity.Property(item => item.Endereco).HasColumnName("address");
+            entity.Property(item => item.MotivoDaSituacao).HasColumnName("statusReason");
+            entity.Property(item => item.SituacaoAlteradaEm).HasColumnName("statusChangedAt");
+            entity.Property(item => item.ClienteNoGateway).HasColumnName("billingCustomerId");
+            entity.Property(item => item.Mensalidade).HasColumnName("monthlyFee").HasPrecision(15, 2);
+            entity.Property(item => item.DiaDeVencimento).HasColumnName("billingDay");
+            entity.Property(item => item.BloquearSeInadimplente).HasColumnName("blockWhenOverdue");
+            entity.Property(item => item.DiasDeTolerancia).HasColumnName("overdueGraceDays");
+        });
+
+        modelBuilder.Entity<FaturaDaEmpresa>(entity =>
+        {
+            Table(entity, "CompanyInvoices");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.Descricao).HasColumnName("description");
+            entity.Property(item => item.Valor).HasColumnName("amount").HasPrecision(15, 2);
+            entity.Property(item => item.Vencimento).HasColumnName("dueDate");
+            entity.Property(item => item.Situacao).HasColumnName("status");
+            entity.Property(item => item.PagaEm).HasColumnName("paidAt");
+            entity.Property(item => item.ValorPago).HasColumnName("paidAmount").HasPrecision(15, 2);
+            entity.Property(item => item.TipoDeCobranca).HasColumnName("billingType");
+            entity.Property(item => item.Provedor).HasColumnName("provider");
+            entity.Property(item => item.CobrancaNoProvedor).HasColumnName("providerChargeId");
+            entity.Property(item => item.UrlDoBoleto).HasColumnName("bankSlipUrl");
+            entity.Property(item => item.LinhaDigitavel).HasColumnName("digitableLine");
+            entity.Property(item => item.PixCopiaECola).HasColumnName("pixPayload");
+            entity.Property(item => item.UrlDaFatura).HasColumnName("invoiceUrl");
+            entity.Property(item => item.UltimoErro).HasColumnName("lastError");
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
+            entity.HasOne(item => item.Empresa).WithMany().HasForeignKey(item => item.EmpresaId);
         });
 
         modelBuilder.Entity<GrupoDePermissao>(entity =>

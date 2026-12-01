@@ -15,4 +15,11 @@ public sealed class Empresa : Entidade
     public string? Ramo { get; set; }
     public string? RazaoSocial { get; set; }
     public string? Endereco { get; set; }
+    public string? MotivoDaSituacao { get; set; }
+    public DateTimeOffset? SituacaoAlteradaEm { get; set; }
+    public string? ClienteNoGateway { get; set; }
+    public decimal Mensalidade { get; set; }
+    public int DiaDeVencimento { get; set; } = 10;
+    public bool BloquearSeInadimplente { get; set; }
+    public int DiasDeTolerancia { get; set; } = 5;
 }

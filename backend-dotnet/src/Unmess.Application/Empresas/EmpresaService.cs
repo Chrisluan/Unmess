@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Unmess.Application.Crm;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
 using Unmess.Application.Usuarios;
@@ -8,28 +11,55 @@ using Unmess.Domain.Usuarios;
 
 namespace Unmess.Application.Empresas;
 
-public sealed record EmpresaResposta(
-    [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("name")] string Nome,
-    [property: JsonPropertyName("document")] string? Documento,
-    [property: JsonPropertyName("email")] string? Email,
-    [property: JsonPropertyName("phone")] string? Telefone,
-    [property: JsonPropertyName("plan")] string Plano,
-    [property: JsonPropertyName("status")] string Situacao,
-    [property: JsonPropertyName("dueDate")] DateTimeOffset? Vencimento,
-    [property: JsonPropertyName("logo")] string? Logo,
-    [property: JsonPropertyName("createdAt")] DateTimeOffset CriadoEm,
-    [property: JsonPropertyName("updatedAt")] DateTimeOffset AtualizadoEm)
+public static class EmpresaJson
 {
-    public static EmpresaResposta De(Empresa empresa) => new(
-        empresa.Id, empresa.Nome, empresa.Documento, empresa.Email, empresa.Telefone, empresa.Plano,
-        empresa.Situacao, empresa.Vencimento, empresa.Logo, empresa.CriadoEm, empresa.AtualizadoEm);
-}
+    public static JsonObject De(Empresa empresa) => new()
+    {
+        ["logo"] = string.IsNullOrEmpty(empresa.Logo) ? null : $"/public/{empresa.Logo}",
+        ["id"] = empresa.Id,
+        ["name"] = empresa.Nome,
+        ["document"] = empresa.Documento,
+        ["legalName"] = empresa.RazaoSocial,
+        ["address"] = empresa.Endereco,
+        ["email"] = empresa.Email,
+        ["phone"] = empresa.Telefone,
+        ["plan"] = empresa.Plano,
+        ["status"] = empresa.Situacao,
+        ["dueDate"] = SerializadorDoCrm.Data(empresa.Vencimento),
+        ["statusReason"] = empresa.MotivoDaSituacao,
+        ["statusChangedAt"] = SerializadorDoCrm.Data(empresa.SituacaoAlteradaEm),
+        ["billingCustomerId"] = empresa.ClienteNoGateway,
+        ["monthlyFee"] = (double)empresa.Mensalidade,
+        ["billingDay"] = empresa.DiaDeVencimento,
+        ["blockWhenOverdue"] = empresa.BloquearSeInadimplente,
+        ["overdueGraceDays"] = empresa.DiasDeTolerancia,
+        ["createdAt"] = SerializadorDoCrm.Data(empresa.CriadoEm),
+        ["updatedAt"] = SerializadorDoCrm.Data(empresa.AtualizadoEm)
+    };
 
-public sealed record ListaDeEmpresas(
-    [property: JsonPropertyName("companies")] IReadOnlyList<EmpresaResposta> Empresas,
-    [property: JsonPropertyName("count")] int Total,
-    [property: JsonPropertyName("hasMore")] bool TemMais);
+    public static JsonObject Criada(Empresa empresa, DadosDaEmpresa dados)
+    {
+        var json = new JsonObject
+        {
+            ["logo"] = null,
+            ["id"] = empresa.Id,
+            ["name"] = empresa.Nome
+        };
+        if (dados.Documento is not null) json["document"] = dados.Documento;
+        if (dados.Email is not null) json["email"] = dados.Email;
+        if (dados.Telefone is not null) json["phone"] = dados.Telefone;
+        json["plan"] = empresa.Plano;
+        json["status"] = empresa.Situacao;
+        if (dados.Vencimento is not null) json["dueDate"] = SerializadorDoCrm.Data(empresa.Vencimento);
+        json["monthlyFee"] = 0;
+        json["billingDay"] = 10;
+        json["blockWhenOverdue"] = false;
+        json["overdueGraceDays"] = 5;
+        json["createdAt"] = SerializadorDoCrm.Data(empresa.CriadoEm);
+        json["updatedAt"] = SerializadorDoCrm.Data(empresa.AtualizadoEm);
+        return json;
+    }
+}
 
 public sealed record AdministradorCriado(
     [property: JsonPropertyName("id")] int Id,
@@ -39,7 +69,7 @@ public sealed record AdministradorCriado(
     [property: JsonPropertyName("companyId")] int? EmpresaId);
 
 public sealed record EmpresaCriada(
-    [property: JsonPropertyName("company")] EmpresaResposta Empresa,
+    [property: JsonPropertyName("company")] JsonObject Empresa,
     [property: JsonPropertyName("adminUser")] AdministradorCriado Administrador);
 
 public sealed record DadosDaEmpresa
@@ -51,6 +81,10 @@ public sealed record DadosDaEmpresa
     [JsonPropertyName("plan")] public string? Plano { get; init; }
     [JsonPropertyName("status")] public string? Situacao { get; init; }
     [JsonPropertyName("dueDate")] public DateTimeOffset? Vencimento { get; init; }
+    [JsonPropertyName("monthlyFee")] public JsonElement Mensalidade { get; init; }
+    [JsonPropertyName("billingDay")] public JsonElement DiaDeVencimento { get; init; }
+    [JsonPropertyName("blockWhenOverdue")] public JsonElement BloquearSeInadimplente { get; init; }
+    [JsonPropertyName("overdueGraceDays")] public JsonElement DiasDeTolerancia { get; init; }
     [JsonPropertyName("adminName")] public string? NomeDoAdministrador { get; init; }
     [JsonPropertyName("adminEmail")] public string? EmailDoAdministrador { get; init; }
     [JsonPropertyName("adminPassword")] public string? SenhaDoAdministrador { get; init; }
@@ -137,22 +171,48 @@ public sealed partial class EmpresaService(
     public const string ErroEmpresaComUsuarios = "ERR_COMPANY_HAS_USERS";
     public const string ErroNomeObrigatorio = "ERR_COMPANY_NAME_REQUIRED";
 
-    public async Task<ListaDeEmpresas> ListarAsync(string? busca, string? pagina, CancellationToken cancellationToken)
+    public async Task<JsonObject> ListarAsync(string? busca, string? pagina, string? situacao, CancellationToken cancellationToken)
     {
         var padrao = $"%{(busca ?? string.Empty).ToLowerInvariant().Trim()}%";
         var consulta = db.Empresas.AsNoTracking().Where(empresa =>
             EF.Functions.Like(empresa.Nome.ToLower(), padrao) ||
             EF.Functions.Like(empresa.Email, padrao) ||
             EF.Functions.Like(empresa.Documento, padrao));
+        if (!string.IsNullOrEmpty(situacao) && situacao != "overdue")
+        {
+            consulta = consulta.Where(empresa => empresa.Situacao == situacao);
+        }
 
         var total = await consulta.CountAsync(cancellationToken);
         var deslocamento = Paging.Offset(pagina);
         var empresas = await consulta.OrderBy(empresa => empresa.Nome).Skip(deslocamento).Take(Paging.PageSize).ToListAsync(cancellationToken);
-        return new ListaDeEmpresas(empresas.Select(EmpresaResposta.De).ToList(), total, total > deslocamento + empresas.Count);
+        var ids = empresas.Select(empresa => empresa.Id).ToList();
+        var usuarios = await db.Usuarios.AsNoTracking().Where(usuario => usuario.EmpresaId != null && ids.Contains(usuario.EmpresaId.Value))
+            .GroupBy(usuario => usuario.EmpresaId!.Value).Select(grupo => new { Id = grupo.Key, Total = grupo.Count() })
+            .ToDictionaryAsync(item => item.Id, item => item.Total, cancellationToken);
+        var vencidas = await FaturamentoService.VencidasPorEmpresaAsync(db, ids, Financeiro.Calendario.DiaUtc(DateTimeOffset.UtcNow), cancellationToken);
+
+        var lista = empresas.Select(empresa =>
+        {
+            var json = EmpresaJson.De(empresa);
+            json["resumo"] = new JsonObject { ["usuarios"] = usuarios.GetValueOrDefault(empresa.Id), ["faturasVencidas"] = vencidas.GetValueOrDefault(empresa.Id) };
+            return json;
+        }).ToList();
+        if (situacao == "overdue")
+        {
+            lista = lista.Where(json => vencidas.GetValueOrDefault((int)json["id"]!) > 0).ToList();
+        }
+
+        return new JsonObject
+        {
+            ["companies"] = new JsonArray(lista.ToArray<JsonNode?>()),
+            ["count"] = total,
+            ["hasMore"] = total > deslocamento + empresas.Count
+        };
     }
 
-    public async Task<EmpresaResposta> MostrarAsync(int id, CancellationToken cancellationToken) =>
-        EmpresaResposta.De(await BuscarAsync(id, cancellationToken));
+    public async Task<JsonObject> MostrarAsync(int id, CancellationToken cancellationToken) =>
+        EmpresaJson.De(await BuscarAsync(id, cancellationToken));
 
     public async Task<EmpresaCriada> CriarAsync(DadosDaEmpresa dados, CancellationToken cancellationToken)
     {
@@ -206,12 +266,12 @@ public sealed partial class EmpresaService(
         await db.SaveChangesAsync(cancellationToken);
         await transacao.CommitAsync(cancellationToken);
 
-        var resposta = EmpresaResposta.De(empresa);
+        var resposta = EmpresaJson.Criada(empresa, dados);
         await realtime.ToAllAsync("company", new { action = "create", company = resposta }, cancellationToken);
         return new EmpresaCriada(resposta, new AdministradorCriado(administrador.Id, administrador.Nome, administrador.Email, administrador.Perfil, administrador.EmpresaId));
     }
 
-    public async Task<EmpresaResposta> AtualizarAsync(int id, DadosDaEmpresa dados, CancellationToken cancellationToken)
+    public async Task<JsonObject> AtualizarAsync(int id, DadosDaEmpresa dados, CancellationToken cancellationToken)
     {
         var empresa = await BuscarAsync(id, cancellationToken);
         if (dados.Nome is not null) empresa.Nome = dados.Nome;
@@ -219,11 +279,15 @@ public sealed partial class EmpresaService(
         if (dados.Email is not null) empresa.Email = dados.Email;
         if (dados.Telefone is not null) empresa.Telefone = dados.Telefone;
         if (dados.Plano is not null) empresa.Plano = dados.Plano;
-        if (dados.Situacao is not null) empresa.Situacao = dados.Situacao;
         if (dados.Vencimento is not null) empresa.Vencimento = dados.Vencimento;
+        if (NumeroDoCorpo(dados.Mensalidade) is { } mensalidade) empresa.Mensalidade = Math.Round((decimal)mensalidade, 2, MidpointRounding.AwayFromZero);
+        if (NumeroDoCorpo(dados.DiaDeVencimento) is { } dia) empresa.DiaDeVencimento = (int)dia;
+        if (NumeroDoCorpo(dados.DiasDeTolerancia) is { } tolerancia) empresa.DiasDeTolerancia = (int)tolerancia;
+        if (dados.BloquearSeInadimplente.ValueKind is JsonValueKind.True or JsonValueKind.False) empresa.BloquearSeInadimplente = dados.BloquearSeInadimplente.GetBoolean();
+        else if (NumeroDoCorpo(dados.BloquearSeInadimplente) is { } flag) empresa.BloquearSeInadimplente = flag != 0;
         await db.SaveChangesAsync(cancellationToken);
 
-        var resposta = EmpresaResposta.De(empresa);
+        var resposta = EmpresaJson.De(empresa);
         await realtime.ToAllAsync("company", new { action = "update", company = resposta }, cancellationToken);
         return resposta;
     }
@@ -280,6 +344,13 @@ public sealed partial class EmpresaService(
         await realtime.ToCompanyAsync(empresaId, "branding", new { action = "update", branding = resposta }, cancellationToken);
         return resposta;
     }
+
+    private static double? NumeroDoCorpo(JsonElement valor) => valor.ValueKind switch
+    {
+        JsonValueKind.Number => valor.GetDouble(),
+        JsonValueKind.String when double.TryParse(valor.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var numero) => numero,
+        _ => null
+    };
 
     private async Task<Empresa> BuscarAsync(int id, CancellationToken cancellationToken) =>
         await db.Empresas.FirstOrDefaultAsync(empresa => empresa.Id == id, cancellationToken)

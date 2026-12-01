@@ -25,6 +25,7 @@ namespace Unmess.Application.Common;
 public interface IUnmessDbContext
 {
     DbSet<Empresa> Empresas { get; }
+    DbSet<FaturaDaEmpresa> FaturasDeEmpresas { get; }
     DbSet<Usuario> Usuarios { get; }
     DbSet<GrupoDePermissao> GruposDePermissao { get; }
     DbSet<Cargo> Cargos { get; }

@@ -39,6 +39,8 @@ public sealed record SelectCompanyRequest
     [JsonPropertyName("companyId")] public int CompanyId { get; init; }
 }
 
+public sealed class EmpresaBloqueadaException(string message) : AppException(message, 401);
+
 public sealed record TokenResult([property: JsonPropertyName("token")] string Token);
 
 public sealed class SessionService(
@@ -61,6 +63,8 @@ public sealed class SessionService(
         {
             throw AppException.Unauthorized(ErrorCodes.InvalidCredentials);
         }
+
+        await GarantirEmpresaAtivaAsync(usuario, cancellationToken);
 
         return new LoginResult(
             tokens.CreateAccessToken(ClaimsFor(usuario, usuario.EmpresaId, null)),
@@ -90,6 +94,8 @@ public sealed class SessionService(
         {
             throw AppException.Unauthorized(ErrorCodes.SessionExpired);
         }
+
+        await GarantirEmpresaAtivaAsync(usuario, cancellationToken);
 
         var detalhado = UsuarioMapeamento.Detalhar(usuario);
         var empresaId = usuario.EmpresaId;
@@ -123,6 +129,22 @@ public sealed class SessionService(
                       ?? throw AppException.NotFound(UserNotFound);
 
         return new TokenResult(tokens.CreateAccessToken(ClaimsFor(usuario, empresa.Id, empresa.Nome)));
+    }
+
+    private async Task GarantirEmpresaAtivaAsync(Usuario usuario, CancellationToken cancellationToken)
+    {
+        if (usuario.Perfil == PerfilConversor.Super || usuario.EmpresaId is not { } empresaId) return;
+
+        var empresa = await db.Empresas.AsNoTracking().Where(item => item.Id == empresaId)
+            .Select(item => new { item.Situacao, item.MotivoDaSituacao })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new EmpresaBloqueadaException("ERR_NO_COMPANY_FOUND");
+
+        if (empresa.Situacao == "active") return;
+
+        throw new EmpresaBloqueadaException(string.IsNullOrEmpty(empresa.MotivoDaSituacao)
+            ? "Acesso suspenso. Fale com o suporte."
+            : $"Acesso suspenso: {empresa.MotivoDaSituacao}. Fale com o suporte.");
     }
 
     private static AccessTokenClaims ClaimsFor(Usuario usuario, int? companyId, string? companyName) =>

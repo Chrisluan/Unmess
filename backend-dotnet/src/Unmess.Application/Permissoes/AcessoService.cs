@@ -100,9 +100,11 @@ public sealed class AcessoService(
     public Task<AcessoResolvido> MeuAsync(CancellationToken cancellationToken) =>
         resolvedor.ResolverAsync(usuarioAtual.Exigir().Id, cancellationToken);
 
-    public async Task<IReadOnlyList<CargoListado>> ListarCargosAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<CargoListado>> ListarCargosAsync(CancellationToken cancellationToken) =>
+        ListarCargosDaEmpresaAsync(usuarioAtual.EmpresaIdObrigatoria(), cancellationToken);
+
+    public async Task<IReadOnlyList<CargoListado>> ListarCargosDaEmpresaAsync(int empresaId, CancellationToken cancellationToken)
     {
-        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         await GarantirAdministradorAsync(empresaId, cancellationToken);
         var cargos = await db.Cargos.AsNoTracking().Where(cargo => cargo.EmpresaId == empresaId)
             .OrderByDescending(cargo => cargo.Sistema).ThenBy(cargo => cargo.Nome)

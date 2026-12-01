@@ -64,6 +64,8 @@ public static class DependencyInjection
 
         services.AddHttpClient<IWhatsappGateway, WhatsappGatewayClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddMemoryCache();
+        services.AddHttpClient(Cobranca.GatewaysDeCobranca.NomeDoCliente, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<Unmess.Application.Cobranca.IGatewaysDeCobranca, Cobranca.GatewaysDeCobranca>();
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
