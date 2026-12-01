@@ -55,6 +55,31 @@ public static class FinanceiroEndpoints
             })
             .RequireCompanyPermission("finance:manage");
 
+        financeiro.MapGet("/receivables", async (string? situacao, string? vencimentoDe, string? vencimentoAte, string? customerId, string? searchParam, string? pagina, string? porPagina,
+                ContasAReceberService servico, CancellationToken ct) =>
+                Results.Ok(await servico.ListarAsync(new FiltrosDeContas(situacao, vencimentoDe, vencimentoAte, customerId, searchParam, pagina, porPagina), ct)))
+            .RequireCompanyPermission("finance:view");
+        financeiro.MapGet("/pendentes", async (ContasAReceberService servico, CancellationToken ct) => Results.Ok(await servico.PendentesAsync(ct)))
+            .RequireCompanyPermission("finance:view");
+        financeiro.MapGet("/propor/{dealId:int}", async (int dealId, string? paymentTermId, ContasAReceberService servico, CancellationToken ct) =>
+                Results.Ok(await servico.ProporAsync(dealId, paymentTermId, ct)))
+            .RequireCompanyPermission("finance:bill");
+        financeiro.MapPost("/receivables", async (JsonObject? corpo, ContasAReceberService servico, CancellationToken ct) =>
+                Results.Json(await servico.GerarAsync(corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:bill");
+        financeiro.MapPost("/receivables/{receivableId:int}/receber", async (int receivableId, JsonObject? corpo, ContasAReceberService servico, CancellationToken ct) =>
+                Results.Json(await servico.ReceberAsync(receivableId, corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:settle");
+        financeiro.MapPut("/receivables/{receivableId:int}/cancelar", async (int receivableId, JsonObject? corpo, ContasAReceberService servico, CancellationToken ct) =>
+                Results.Ok(await servico.CancelarAsync(receivableId, corpo ?? [], ct)))
+            .RequireCompanyPermission("finance:bill");
+        financeiro.MapDelete("/entries/{entryId:int}", async (int entryId, ContasAReceberService servico, CancellationToken ct) =>
+            {
+                await servico.EstornarAsync(entryId, ct);
+                return Results.Ok(new { message = "Entry reversed" });
+            })
+            .RequireCompanyPermission("finance:settle");
+
         return endpoints;
     }
 }

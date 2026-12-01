@@ -82,7 +82,12 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     {
         configurationBuilder.Properties<DateTimeOffset>().HaveConversion<LocalDateTimeOffsetConverter>().HaveColumnType("datetime");
         configurationBuilder.Properties<DateTimeOffset?>().HaveConversion<LocalDateTimeOffsetConverter>().HaveColumnType("datetime");
+        configurationBuilder.Properties<DateOnly>().HaveConversion<DateOnlyComoDateTime>().HaveColumnType("date");
+        configurationBuilder.Properties<DateOnly?>().HaveConversion<DateOnlyComoDateTime>().HaveColumnType("date");
     }
+
+    private sealed class DateOnlyComoDateTime() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateOnly, DateTime>(
+        dia => dia.ToDateTime(TimeOnly.MinValue), data => DateOnly.FromDateTime(data));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

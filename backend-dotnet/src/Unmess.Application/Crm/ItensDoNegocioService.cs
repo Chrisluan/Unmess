@@ -284,7 +284,7 @@ public sealed class ItensDoNegocioService(
     public static double ValorLiquido(double valor, decimal desconto, string? tipo)
     {
         var abatimento = tipo == "percent" ? valor * (double)desconto / 100 : (double)desconto;
-        return Math.Max(0, Math.Round(valor - abatimento, 2, MidpointRounding.AwayFromZero));
+        return Math.Max(0, Produtos.Precificacao.Arredondar(valor - abatimento));
     }
 
     public async Task<decimal> ValorRecebidoDoPedidoAsync(int pedidoId, int empresaId, CancellationToken cancellationToken) =>
