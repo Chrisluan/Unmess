@@ -10,6 +10,7 @@ public sealed class ContaAReceber : Entidade
     public DateOnly Vencimento { get; set; }
     public decimal Valor { get; set; }
     public DateTimeOffset? CanceladaEm { get; set; }
+    public string? MotivoDoCancelamento { get; set; }
     public int? NegocioId { get; set; }
     public int? PedidoId { get; set; }
     public int? ClienteId { get; set; }

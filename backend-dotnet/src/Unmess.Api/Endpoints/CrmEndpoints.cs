@@ -121,7 +121,29 @@ public static class CrmEndpoints
             })
             .RequireCompanyPermission("crm:manageAttachments").NoEscopoDoQuadro();
 
+        negocios.MapGet("/{dealId:int}/ordem-servico", async (int dealId, HttpContext contexto, PedidoService servico, CancellationToken ct) =>
+                Documento(contexto, await servico.DocumentoDoCardAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:issueOrder").NoEscopoDoQuadro();
+        negocios.MapGet("/{dealId:int}/proposta", async (int dealId, HttpContext contexto, PedidoService servico, CancellationToken ct) =>
+                Documento(contexto, await servico.PropostaAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:issueOrder").NoEscopoDoQuadro();
+        negocios.MapPost("/{dealId:int}/pedido", async (int dealId, PedidoService servico, CancellationToken ct) => Results.Ok(await servico.GerarAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:generateOrder").NoEscopoDoQuadro();
+
+        var pedidos = endpoints.MapGroup("/orders").RequireAuthorization();
+        pedidos.MapGet("/{orderId:int}", async (int orderId, PedidoService servico, CancellationToken ct) => Results.Ok(await servico.MostrarAsync(orderId, ct)))
+            .RequireCompanyPermission("crm:view").PedidoNoEscopo();
+        pedidos.MapGet("/{orderId:int}/ordem-producao", async (int orderId, string? valores, HttpContext contexto, PedidoService servico, CancellationToken ct) =>
+                Documento(contexto, await servico.OrdemDeProducaoAsync(orderId, valores == "1", ct)))
+            .RequireCompanyPermission("crm:issueOrder").PedidoNoEscopo();
+        pedidos.MapPost("/{orderId:int}/cancelar", async (int orderId, JsonObject? corpo, PedidoService servico, CancellationToken ct) =>
+                Results.Ok(await servico.CancelarAsync(orderId, corpo, ct)))
+            .RequireCompanyPermission("crm:cancelOrder").PedidoNoEscopo();
+
         var crm = endpoints.MapGroup("/").RequireAuthorization();
+        crm.MapGet("/comercial/trilha", async (string? dealId, string? orderId, string? ticketId, string? customerId, PedidoService servico, CancellationToken ct) =>
+                Results.Ok(await servico.TrilhaAsync(Numero(dealId), Numero(orderId), Numero(ticketId), Numero(customerId), ct)))
+            .RequireCompanyPermission("crm:view");
         crm.MapGet("/motivos-de-perda", () => Results.Ok(new { motivos = NegocioService.MotivosDePerda.Select(item => new { id = item.Id, label = item.Rotulo }) }))
             .RequireCompanyPermission("crm:view");
         crm.MapGet("/tipos-de-tarefa", () => Results.Ok(new { tipos = NegocioService.TiposDeTarefa.Select(item => new { id = item.Id, label = item.Rotulo, cor = item.Cor }) }))
@@ -133,6 +155,28 @@ public static class CrmEndpoints
 
         return endpoints;
     }
+
+    private static int? Numero(string? valor) => int.TryParse(valor, out var numero) && numero != 0 ? numero : null;
+
+    private static IResult Documento(HttpContext contexto, string html)
+    {
+        contexto.Response.Headers.CacheControl = "no-store";
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+
+    public static TBuilder PedidoNoEscopo<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (contexto, proximo) =>
+        {
+            if (contexto.HttpContext.Request.RouteValues.TryGetValue("orderId", out var valor) && int.TryParse(valor?.ToString(), out var pedidoId))
+            {
+                var servicos = contexto.HttpContext.RequestServices;
+                if (await servicos.GetRequiredService<PedidoService>().NegocioDoPedidoAsync(pedidoId, contexto.HttpContext.RequestAborted) is { } negocioId && negocioId != 0)
+                {
+                    await servicos.GetRequiredService<NegocioService>().ExigirNoEscopoAsync(negocioId, contexto.HttpContext.RequestAborted);
+                }
+            }
+            return await proximo(contexto);
+        });
 
     public static TBuilder NoEscopoDoQuadro<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilter(async (contexto, proximo) =>

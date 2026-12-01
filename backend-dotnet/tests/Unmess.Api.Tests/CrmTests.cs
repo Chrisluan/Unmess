@@ -68,6 +68,34 @@ public sealed class CrmTests
         Assert.Equal(esperado, NegocioService.DescreverMotivo(motivo, detalhe));
     }
 
+    [Theory]
+    [InlineData(1234.5, "R$ 1.234,50")]
+    [InlineData(0, "R$ 0,00")]
+    [InlineData(-3, "-R$ 3,00")]
+    public void Dinheiro_sai_como_no_intl_do_node(double valor, string esperado)
+    {
+        Assert.Equal(esperado, FormatoBrasileiro.Dinheiro(valor));
+    }
+
+    [Theory]
+    [InlineData(2, "2")]
+    [InlineData(1.5, "1,50")]
+    [InlineData(1.2345, "1,235")]
+    [InlineData(1234.5, "1.234,50")]
+    public void Quantidade_inteira_sem_casas_e_fracionada_com_duas_a_tres(double valor, string esperado)
+    {
+        Assert.Equal(esperado, FormatoBrasileiro.Quantidade(valor));
+    }
+
+    [Fact]
+    public void Medida_mostra_o_minimo_quando_aplicado()
+    {
+        var item = new ItemDoDocumento("Adesivo", 1, "un", 80, 0, 0.5, 0.4, "area", 1, null, null, null);
+        Assert.Equal("0,5 × 0,4 m = 0,2 m² (min. 1 m²)", DocumentosDoCrm.DescreverMedida(item));
+        Assert.Equal("", DocumentosDoCrm.DescreverMedida(item with { ModoDeCobranca = "unit" }));
+        Assert.Equal("0,4 m (min. 1 m)", DocumentosDoCrm.DescreverMedida(item with { ModoDeCobranca = "linear", Largura = 0.4 }));
+    }
+
     [Fact]
     public void Sigilo_esconde_valores_e_custos_em_qualquer_profundidade()
     {

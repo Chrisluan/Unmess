@@ -506,7 +506,20 @@ public sealed class NegocioService(
             throw AppException.Forbidden(etapa!.Tipo == "lost" ? "Você pode mover o card, mas não dar a oportunidade por perdida." : "Você pode mover o card, mas não fechar a venda.");
         }
 
-        var motivo = DescreverMotivo(Texto(corpo, "lostReason"), Texto(corpo, "lostReasonDetail"));
+        var resultado = await MoverSemConferirAsync(id, etapaId.Value, Inteiro(corpo, "order"), DescreverMotivo(Texto(corpo, "lostReason"), Texto(corpo, "lostReasonDetail")),
+            gerarProximo, empresaId, usuarioId, cancellationToken);
+        await EmitirAsync(empresaId, new JsonObject { ["action"] = "update", ["deal"] = resultado["deal"]!.DeepClone() }, cancellationToken);
+        if (resultado["advancedTo"] is JsonObject avancado)
+        {
+            await EmitirAsync(empresaId, new JsonObject { ["action"] = "create", ["deal"] = avancado.DeepClone() }, cancellationToken);
+        }
+        return await ResponderAsync(resultado, cancellationToken);
+    }
+
+    public async Task<JsonObject> MoverSemConferirAsync(int id, int etapaId, int? ordem, string motivo, bool gerarProximo, int empresaId, int usuarioId,
+        CancellationToken cancellationToken)
+    {
+        var etapa = await db.EtapasDoFunil.AsNoTracking().FirstOrDefaultAsync(item => item.Id == etapaId && item.EmpresaId == empresaId, cancellationToken);
         var negocio = await db.Negocios.FirstOrDefaultAsync(item => item.Id == id && item.EmpresaId == empresaId, cancellationToken)
             ?? throw AppException.NotFound("ERR_NO_DEAL_FOUND");
         var copiaAdiante = negocio.Situacao == "moved"
@@ -546,7 +559,7 @@ public sealed class NegocioService(
         }
         else
         {
-            var posicaoNova = Inteiro(corpo, "order") ?? await NovaPosicaoAsync(etapa.Id, empresaId, mudou, cancellationToken);
+            var posicaoNova = ordem ?? await NovaPosicaoAsync(etapa.Id, empresaId, mudou, cancellationToken);
             await using (var transacao = await db.Database.BeginTransactionAsync(cancellationToken))
             {
                 if (mudou)
@@ -585,12 +598,7 @@ public sealed class NegocioService(
             };
         }
 
-        await EmitirAsync(empresaId, new JsonObject { ["action"] = "update", ["deal"] = resultado["deal"]!.DeepClone() }, cancellationToken);
-        if (resultado["advancedTo"] is JsonObject avancado)
-        {
-            await EmitirAsync(empresaId, new JsonObject { ["action"] = "create", ["deal"] = avancado.DeepClone() }, cancellationToken);
-        }
-        return await ResponderAsync(resultado, cancellationToken);
+        return resultado;
     }
 
     public async Task<JsonNode?> VincularTicketAsync(int id, JsonObject corpo, CancellationToken cancellationToken)

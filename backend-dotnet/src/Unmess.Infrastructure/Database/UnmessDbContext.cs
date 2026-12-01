@@ -593,6 +593,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Vencimento).HasColumnName("dueDate");
             entity.Property(item => item.Valor).HasColumnName("amount");
             entity.Property(item => item.CanceladaEm).HasColumnName("canceledAt");
+            entity.Property(item => item.MotivoDoCancelamento).HasColumnName("canceledReason");
             entity.Property(item => item.NegocioId).HasColumnName("dealId");
             entity.Property(item => item.PedidoId).HasColumnName("orderId");
             entity.Property(item => item.ClienteId).HasColumnName("customerId");
