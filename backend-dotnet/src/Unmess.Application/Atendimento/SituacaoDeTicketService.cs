@@ -29,9 +29,10 @@ public sealed record DadosDaSituacaoDeTicket
     [JsonPropertyName("isDefault")] public bool? Padrao { get; init; }
 }
 
-public sealed class SituacaoDeTicketService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, IRealtimePublisher realtime)
+public sealed class SituacaoDeTicketService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, IRealtimePublisher realtime, Consistencia.MotorDeConsistencia consistencia)
 {
     public const string ErroNaoEncontrada = "ERR_NO_TICKET_STATUS_FOUND";
+    public const string ErroTipoInvalido = "ERR_TICKET_STATUS_INVALID_TYPE";
     private static readonly string[] TiposValidos = ["pending", "open", "closed"];
 
     public async Task<IReadOnlyList<SituacaoDeTicketResposta>> ListarAsync(CancellationToken cancellationToken)
@@ -53,14 +54,18 @@ public sealed class SituacaoDeTicketService(IUnmessDbContext db, IUsuarioAtual u
         }
 
         var padrao = dados.Padrao ?? false;
-        if (padrao)
+        var situacao = await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.StatusDeTicket, async () =>
         {
-            await DesmarcarPadraoAsync(empresaId, tipo, null, cancellationToken);
-        }
+            if (padrao)
+            {
+                await DesmarcarPadraoAsync(empresaId, tipo, null, cancellationToken);
+            }
 
-        var situacao = new SituacaoDeTicket { Nome = dados.Nome!, Cor = dados.Cor, Tipo = tipo, Padrao = padrao, EmpresaId = empresaId };
-        db.SituacoesDeTicket.Add(situacao);
-        await db.SaveChangesAsync(cancellationToken);
+            var nova = new SituacaoDeTicket { Nome = dados.Nome!, Cor = dados.Cor, Tipo = tipo, Padrao = padrao, EmpresaId = empresaId };
+            db.SituacoesDeTicket.Add(nova);
+            await db.SaveChangesAsync(cancellationToken);
+            return nova;
+        }, cancellationToken);
 
         var resposta = SituacaoDeTicketResposta.De(situacao);
         await realtime.ToCompanyAsync(empresaId, "ticketStatus", new { action = "create", ticketStatus = resposta }, cancellationToken);
@@ -70,17 +75,25 @@ public sealed class SituacaoDeTicketService(IUnmessDbContext db, IUsuarioAtual u
     public async Task<SituacaoDeTicketResposta> AtualizarAsync(int id, DadosDaSituacaoDeTicket dados, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var situacao = await BuscarAsync(id, empresaId, cancellationToken);
-        if (dados.Padrao == true)
+        var situacao = await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.StatusDeTicket, async () =>
         {
-            await DesmarcarPadraoAsync(empresaId, string.IsNullOrEmpty(dados.Tipo) ? situacao.Tipo : dados.Tipo, null, cancellationToken);
-        }
+            var encontrada = await BuscarAsync(id, empresaId, cancellationToken);
+            if (dados.Tipo is not null && !TiposValidos.Contains(dados.Tipo))
+            {
+                throw new AppException(ErroTipoInvalido);
+            }
+            if (dados.Padrao == true)
+            {
+                await DesmarcarPadraoAsync(empresaId, string.IsNullOrEmpty(dados.Tipo) ? encontrada.Tipo : dados.Tipo, null, cancellationToken);
+            }
 
-        if (dados.Nome is not null) situacao.Nome = dados.Nome;
-        if (dados.Cor is not null) situacao.Cor = dados.Cor;
-        if (dados.Tipo is not null) situacao.Tipo = dados.Tipo;
-        if (dados.Padrao is not null) situacao.Padrao = dados.Padrao.Value;
-        await db.SaveChangesAsync(cancellationToken);
+            if (dados.Nome is not null) encontrada.Nome = dados.Nome;
+            if (dados.Cor is not null) encontrada.Cor = dados.Cor;
+            if (dados.Tipo is not null) encontrada.Tipo = dados.Tipo;
+            if (dados.Padrao is not null) encontrada.Padrao = dados.Padrao.Value;
+            await db.SaveChangesAsync(cancellationToken);
+            return encontrada;
+        }, cancellationToken);
 
         var resposta = SituacaoDeTicketResposta.De(situacao);
         await realtime.ToCompanyAsync(empresaId, "ticketStatus", new { action = "update", ticketStatus = resposta }, cancellationToken);
@@ -90,8 +103,11 @@ public sealed class SituacaoDeTicketService(IUnmessDbContext db, IUsuarioAtual u
     public async Task RemoverAsync(int id, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        db.SituacoesDeTicket.Remove(await BuscarAsync(id, empresaId, cancellationToken));
-        await db.SaveChangesAsync(cancellationToken);
+        await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.StatusDeTicket, async () =>
+        {
+            db.SituacoesDeTicket.Remove(await BuscarAsync(id, empresaId, cancellationToken));
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
         await realtime.ToCompanyAsync(empresaId, "ticketStatus", new { action = "delete", ticketStatusId = id.ToString(CultureInfo.InvariantCulture) }, cancellationToken);
     }
 

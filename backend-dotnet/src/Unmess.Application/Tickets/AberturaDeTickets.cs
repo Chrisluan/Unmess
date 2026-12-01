@@ -36,6 +36,7 @@ public sealed class AberturaDeTickets(
             {
                 ticket.Situacao = SituacoesDoTicket.Pendente;
                 ticket.UsuarioId = null;
+                ticket.SituacaoDeEncerramentoId = null;
                 ticket.MensagensNaoLidas = NaoLidas(ticket, semNovaNaoLida, reiniciar: true);
             }
         }
@@ -51,6 +52,7 @@ public sealed class AberturaDeTickets(
             {
                 ticket.Situacao = SituacoesDoTicket.Pendente;
                 ticket.UsuarioId = null;
+                ticket.SituacaoDeEncerramentoId = null;
                 ticket.MensagensNaoLidas = NaoLidas(ticket, semNovaNaoLida, reiniciar: true);
             }
         }

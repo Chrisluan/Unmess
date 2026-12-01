@@ -26,6 +26,14 @@ public static class EmpresaEndpoints
             .RequireCompanyPermission("settings:edit")
             .DisableAntiforgery();
 
+        var dados = endpoints.MapGroup("/company/dados").RequireAuthorization();
+        dados.MapGet("/", async (EmpresaService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.DadosParaDocumentosAsync(cancellationToken)))
+            .RequireCompanyPermission("settings:view");
+        dados.MapPut("/", async (System.Text.Json.JsonElement corpo, EmpresaService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.AtualizarDadosParaDocumentosAsync(corpo, cancellationToken)))
+            .RequireCompanyPermission("settings:edit");
+
         var empresas = endpoints.MapGroup("/companies").RequireAuthorization().RequireSuper();
 
         empresas.MapGet("/", async (string? searchParam, string? pageNumber, EmpresaService servico, CancellationToken cancellationToken) =>

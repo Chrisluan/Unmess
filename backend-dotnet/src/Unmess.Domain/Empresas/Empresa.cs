@@ -13,4 +13,6 @@ public sealed class Empresa : Entidade
     public DateTimeOffset? Vencimento { get; set; }
     public string? Logo { get; set; }
     public string? Ramo { get; set; }
+    public string? RazaoSocial { get; set; }
+    public string? Endereco { get; set; }
 }

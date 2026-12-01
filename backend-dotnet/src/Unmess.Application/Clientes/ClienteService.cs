@@ -141,6 +141,7 @@ public sealed class ClienteService(IUnmessDbContext db, IUsuarioAtual usuarioAtu
             throw new AppException(ErroDuplicado);
         }
 
+        await ExigirContatoLivreAsync(dados.ContatoId, null, empresaId, cancellationToken);
         var cliente = new Cliente { EmpresaId = empresaId };
         Aplicar(cliente, dados);
         db.Clientes.Add(cliente);
@@ -163,6 +164,10 @@ public sealed class ClienteService(IUnmessDbContext db, IUsuarioAtual usuarioAtu
             throw new AppException(ErroDuplicado);
         }
 
+        if (dados.ContatoId is { } contatoId && contatoId != 0 && contatoId != cliente.ContatoId)
+        {
+            await ExigirContatoLivreAsync(contatoId, cliente.Id, empresaId, cancellationToken);
+        }
         Aplicar(cliente, dados);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -179,6 +184,21 @@ public sealed class ClienteService(IUnmessDbContext db, IUsuarioAtual usuarioAtu
         db.Clientes.Remove(cliente);
         await db.SaveChangesAsync(cancellationToken);
         await realtime.ToCompanyAsync(empresaId, "customer", new { action = "delete", customerId = id.ToString(CultureInfo.InvariantCulture) }, cancellationToken);
+    }
+
+    private async Task ExigirContatoLivreAsync(int? contatoId, int? ignorar, int empresaId, CancellationToken cancellationToken)
+    {
+        if (contatoId is not { } id || id == 0)
+        {
+            return;
+        }
+        var existente = await db.Clientes.AsNoTracking()
+            .Where(item => item.ContatoId == id && item.EmpresaId == empresaId && item.Id != ignorar)
+            .Select(item => (int?)item.Id).FirstOrDefaultAsync(cancellationToken);
+        if (existente is { } clienteId)
+        {
+            throw new AppException("ERR_CONTATO_JA_TEM_CLIENTE", 409, new { customerId = clienteId });
+        }
     }
 
     private static ClienteResposta Completo(Cliente cliente) =>

@@ -46,7 +46,36 @@ public sealed record DadosDoTicket
     [JsonPropertyName("removeUser")] public bool? RemoverUsuario { get; init; }
     [JsonPropertyName("removeQueue")] public bool? RemoverFila { get; init; }
     [JsonPropertyName("isTransfer")] public bool? EhTransferencia { get; init; }
+    [JsonPropertyName("notaDeTransferencia")] public JsonElement NotaDeTransferencia { get; init; }
+
+    public bool EstaTransferindo =>
+        EhTransferencia == true || UsuarioId.ValueKind != JsonValueKind.Undefined || FilaId.ValueKind != JsonValueKind.Undefined;
+
+    public string Recado => NotaDeTransferencia.ValueKind == JsonValueKind.String ? NotaDeTransferencia.GetString()!.Trim() : string.Empty;
 }
+
+public sealed record SetorDeDestino(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Nome,
+    [property: JsonPropertyName("color")] string Cor,
+    [property: JsonPropertyName("isDefault")] bool Padrao);
+
+public sealed record SetorDoAtendente(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Nome,
+    [property: JsonPropertyName("color")] string Cor);
+
+public sealed record AtendenteDeDestino(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Nome,
+    [property: JsonPropertyName("online")] bool Online,
+    [property: JsonPropertyName("lastSeenAt")] DateTimeOffset? VistoPorUltimoEm,
+    [property: JsonPropertyName("emAtendimento")] int EmAtendimento,
+    [property: JsonPropertyName("queues")] IReadOnlyList<SetorDoAtendente> Filas);
+
+public sealed record DestinosDeTransferencia(
+    [property: JsonPropertyName("setores")] IReadOnlyList<SetorDeDestino> Setores,
+    [property: JsonPropertyName("atendentes")] IReadOnlyList<AtendenteDeDestino> Atendentes);
 
 public sealed record DadosDasEtiquetasDoTicket
 {
@@ -69,6 +98,10 @@ public sealed partial class TicketService(
     public const string ErroOutroTicketAberto = "ERR_OTHER_OPEN_TICKET";
     public const string ErroSituacaoDeEncerramento = "ERR_CLOSING_STATUS_REQUIRED";
     public const string ErroEtiquetaInvalida = "ERR_INVALID_TAG";
+    public const string ErroUsuarioNaoEncontrado = "ERR_NO_USER_FOUND";
+    public const string ErroFilaNaoEncontrada = "ERR_QUEUE_NOT_FOUND";
+    public const string ErroSituacaoDeEncerramentoInvalida = "ERR_CLOSING_STATUS_INVALID";
+    public const string ErroForaDaConexao = "Esta conversa é de uma conexão que não está no seu acesso. Peça a quem administra o sistema para incluí-la.";
     public const int TamanhoDaPagina = 40;
 
     [GeneratedRegex(@"[\s.\-/#]")]
@@ -80,6 +113,11 @@ public sealed partial class TicketService(
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         var usuarioId = usuario.Id;
         var filas = Lista(filtros.QueueIds);
+        if (!await permissoes.PossuiAsync(usuarioId, "tickets:viewAll", cancellationToken))
+        {
+            var minhas = await FilasDoUsuarioAsync(usuarioId, cancellationToken);
+            filas = string.IsNullOrEmpty(filtros.QueueIds) ? minhas : filas.Where(minhas.Contains).ToList();
+        }
         var conexoes = Lista(filtros.WhatsappIds);
         var etiquetas = Lista(filtros.TagIds);
         var atendentes = !string.IsNullOrEmpty(filtros.UserIds) && await permissoes.PossuiAsync(usuarioId, "tickets:viewAll", cancellationToken)
@@ -238,12 +276,45 @@ public sealed partial class TicketService(
             return;
         }
 
-        var escopoDeConexoes = await escopos.ResolverAsync(solicitante.Id, Escopos.Conexao, cancellationToken);
-        if (!escopoDeConexoes.Alcanca(ticket.ConexaoWhatsappId))
+        var acesso = await permissoes.ResolverAsync(solicitante.Id, cancellationToken);
+        if (acesso.EhSuper)
         {
-            throw AppException.NotFound(ErroNaoEncontrado);
+            return;
+        }
+        if (acesso.Escopos.GetValueOrDefault(Escopos.Conexao) is not { } escopo || !escopo.Alcanca(ticket.ConexaoWhatsappId))
+        {
+            throw AppException.Forbidden(ErroForaDaConexao);
+        }
+        if (acesso.Permissoes.Contains("tickets:viewAll") || ticket.UsuarioId == solicitante.Id || ticket.FilaId is null
+            || ticket.EhGrupo || ticket.Contato?.Conhecido == true)
+        {
+            return;
+        }
+        if (!(await FilasDoUsuarioAsync(solicitante.Id, cancellationToken)).Contains(ticket.FilaId.Value))
+        {
+            throw AppException.Forbidden();
         }
     }
+
+    public async Task<DestinosDeTransferencia> DestinosDeTransferenciaAsync(CancellationToken cancellationToken)
+    {
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        var filas = await db.Filas.AsNoTracking().Where(fila => fila.EmpresaId == empresaId).OrderBy(fila => fila.Nome).ToListAsync(cancellationToken);
+        var usuarios = await db.Usuarios.AsNoTracking().Include(usuario => usuario.Filas).Where(usuario => usuario.EmpresaId == empresaId)
+            .OrderBy(usuario => usuario.Nome).ToListAsync(cancellationToken);
+        var cargas = await db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId && ticket.Situacao == SituacoesDoTicket.Aberto && ticket.UsuarioId != null)
+            .GroupBy(ticket => ticket.UsuarioId!.Value).Select(grupo => new { UsuarioId = grupo.Key, Total = grupo.Count() })
+            .ToDictionaryAsync(item => item.UsuarioId, item => item.Total, cancellationToken);
+
+        return new DestinosDeTransferencia(
+            filas.Select(fila => new SetorDeDestino(fila.Id, fila.Nome, fila.Cor, fila.Padrao)).ToList(),
+            usuarios.Select(usuario => new AtendenteDeDestino(usuario.Id, usuario.Nome, usuario.Online, usuario.VistoPorUltimoEm,
+                cargas.GetValueOrDefault(usuario.Id),
+                usuario.Filas.Select(fila => new SetorDoAtendente(fila.Id, fila.Nome, fila.Cor)).ToList())).ToList());
+    }
+
+    private async Task<List<int>> FilasDoUsuarioAsync(int usuarioId, CancellationToken cancellationToken) =>
+        await db.Usuarios.Where(item => item.Id == usuarioId).SelectMany(item => item.Filas.Select(fila => fila.Id)).ToListAsync(cancellationToken);
 
     public async Task<TicketResposta> CriarAsync(DadosDoTicket dados, CancellationToken cancellationToken)
     {
@@ -288,7 +359,13 @@ public sealed partial class TicketService(
     public async Task<TicketResposta> AtualizarPelaRotaAsync(int id, DadosDoTicket dados, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var ticket = await AtualizarAsync(id, dados, empresaId, dados.EhTransferencia == true, cancellationToken);
+        var ator = usuarioAtual.Exigir();
+        if (dados.EstaTransferindo && !await permissoes.PossuiAsync(ator.Id, "tickets:transfer", cancellationToken))
+        {
+            await CarregarAsync(id, empresaId, cancellationToken);
+            throw AppException.Forbidden();
+        }
+        var ticket = await AtualizarAsync(id, dados, empresaId, dados.EhTransferencia == true, cancellationToken, ator.Id);
         if (ticket.Situacao == SituacoesDoTicket.Encerrado && ticket.ConexaoWhatsappId is { } conexaoId)
         {
             var despedida = await db.ConexoesWhatsapp.AsNoTracking().Where(conexao => conexao.Id == conexaoId)
@@ -310,7 +387,7 @@ public sealed partial class TicketService(
         return TicketResposta.De(ticket, comCamposDoContato: true);
     }
 
-    public async Task<Ticket> AtualizarAsync(int id, DadosDoTicket dados, int? empresaId, bool ehTransferencia, CancellationToken cancellationToken)
+    public async Task<Ticket> AtualizarAsync(int id, DadosDoTicket dados, int? empresaId, bool ehTransferencia, CancellationToken cancellationToken, int? atorId = null)
     {
         var usuarioInformado = dados.UsuarioId.ValueKind != JsonValueKind.Undefined;
         var usuarioId = Inteiro(dados.UsuarioId);
@@ -328,6 +405,14 @@ public sealed partial class TicketService(
         }
 
         var ticket = await CarregarAsync(id, empresaId, cancellationToken);
+        if (usuarioId is { } destino && !await db.Usuarios.AnyAsync(usuario => usuario.Id == destino && usuario.EmpresaId == ticket.EmpresaId, cancellationToken))
+        {
+            throw AppException.NotFound(ErroUsuarioNaoEncontrado);
+        }
+        if (filaId is { } setor && !await db.Filas.AnyAsync(fila => fila.Id == setor && fila.EmpresaId == ticket.EmpresaId, cancellationToken))
+        {
+            throw AppException.NotFound(ErroFilaNaoEncontrada);
+        }
         await MarcarMensagensComoLidasAsync(ticket, cancellationToken);
 
         if (dados.ConexaoWhatsappId is { } novaConexao && ticket.ConexaoWhatsappId != novaConexao)
@@ -350,6 +435,16 @@ public sealed partial class TicketService(
             if (exigeSituacao && situacaoResultante is null)
             {
                 throw new AppException(ErroSituacaoDeEncerramento);
+            }
+        }
+
+        if (dados.SituacaoDeEncerramentoId is { } motivoId && motivoId != 0)
+        {
+            var tipo = await db.SituacoesDeTicket.AsNoTracking().Where(item => item.Id == motivoId && item.EmpresaId == ticket.EmpresaId)
+                .Select(item => item.Tipo).FirstOrDefaultAsync(cancellationToken);
+            if (tipo != "closed")
+            {
+                throw new AppException(ErroSituacaoDeEncerramentoInvalida);
             }
         }
 
@@ -401,7 +496,7 @@ public sealed partial class TicketService(
         {
             try
             {
-                if (await configuracoes.LerAsync("transferMessageEnabled", empresaParaTransferencia, string.Empty, cancellationToken) == "enabled")
+                if (await configuracoes.LerBooleanoAsync("transferMessageEnabled", empresaParaTransferencia, false, cancellationToken))
                 {
                     var mensagem = await configuracoes.LerAsync("transferMessage", empresaParaTransferencia, string.Empty, cancellationToken);
                     if (!string.IsNullOrEmpty(mensagem))
@@ -417,11 +512,14 @@ public sealed partial class TicketService(
             }
         }
 
-        await AvisarAtualizacaoAsync(ticket, situacaoAnterior, usuarioAnterior, cancellationToken);
+        var transferencia = transferido
+            ? new { deUsuarioId = usuarioAnterior, paraUsuarioId = ticket.UsuarioId, paraSetorId = ticket.FilaId, porUsuarioId = atorId }
+            : null;
+        await AvisarAtualizacaoAsync(ticket, situacaoAnterior, usuarioAnterior, cancellationToken, transferencia);
         return ticket;
     }
 
-    public async Task AvisarAtualizacaoAsync(Ticket ticket, string situacaoAnterior, int? usuarioAnterior, CancellationToken cancellationToken)
+    public async Task AvisarAtualizacaoAsync(Ticket ticket, string situacaoAnterior, int? usuarioAnterior, CancellationToken cancellationToken, object? transferencia = null)
     {
         var empresaId = ticket.EmpresaId ?? 0;
         if (ticket.Situacao != situacaoAnterior || ticket.Usuario?.Id != usuarioAnterior)
@@ -432,7 +530,9 @@ public sealed partial class TicketService(
 
         await realtime.ToRoomsAsync(
             [RealtimeRooms.Company(empresaId), RealtimeRooms.Status(empresaId, ticket.Situacao), RealtimeRooms.Notification(empresaId), RealtimeRooms.Ticket(empresaId, ticket.Id)],
-            "ticket", new { action = "update", ticket = TicketResposta.De(ticket, comCamposDoContato: true) }, cancellationToken);
+            "ticket", transferencia is null
+                ? new { action = "update", ticket = TicketResposta.De(ticket, comCamposDoContato: true) }
+                : new { action = "update", ticket = TicketResposta.De(ticket, comCamposDoContato: true), transferencia }, cancellationToken);
     }
 
     public async Task RemoverAsync(int id, CancellationToken cancellationToken)

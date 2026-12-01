@@ -5,11 +5,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Unmess.Application.Common;
 using Unmess.Application.Conexoes;
+using Unmess.Application.Configuracoes;
 
 namespace Unmess.Application.Tickets;
 
-public sealed class EncerramentoDeInativos(IUnmessDbContext db, TicketService tickets, TimeProvider timeProvider, ILogger<EncerramentoDeInativos> logger)
+public sealed class EncerramentoDeInativos(IUnmessDbContext db, TicketService tickets, LeitorDeConfiguracoes leitor, TimeProvider timeProvider, ILogger<EncerramentoDeInativos> logger)
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> EmpresasAvisadas = new();
+
     public async Task ExecutarAsync(CancellationToken cancellationToken)
     {
         var configuracoes = await db.Configuracoes.AsNoTracking().Where(item => item.Chave == "autoCloseInactiveHours").ToListAsync(cancellationToken);
@@ -19,6 +22,22 @@ public sealed class EncerramentoDeInativos(IUnmessDbContext db, TicketService ti
             {
                 continue;
             }
+
+            var empresaId = configuracao.EmpresaId ?? 0;
+            var statusPadrao = await db.SituacoesDeTicket.AsNoTracking()
+                .Where(item => item.EmpresaId == empresaId && item.Tipo == "closed" && item.Padrao)
+                .Select(item => (int?)item.Id).FirstOrDefaultAsync(cancellationToken);
+            if (await leitor.LerBooleanoAsync("requireClosingStatus", empresaId, false, cancellationToken) && statusPadrao is null)
+            {
+                if (EmpresasAvisadas.TryAdd(empresaId, true))
+                {
+                    logger.LogWarning(
+                        "CloseInactiveTickets: empresa {CompanyId} exige status de encerramento mas não tem um status do tipo \"encerrado\" marcado como padrão; encerramento automático suspenso até que um seja marcado.",
+                        empresaId);
+                }
+                continue;
+            }
+            EmpresasAvisadas.TryRemove(empresaId, out _);
 
             var limite = timeProvider.GetUtcNow().AddHours(-horas);
             var parados = await db.Tickets.AsNoTracking()
@@ -31,7 +50,7 @@ public sealed class EncerramentoDeInativos(IUnmessDbContext db, TicketService ti
             {
                 try
                 {
-                    await tickets.AtualizarAsync(id, new DadosDoTicket { Situacao = SituacoesDoTicket.Encerrado }, configuracao.EmpresaId, false, cancellationToken);
+                    await tickets.AtualizarAsync(id, new DadosDoTicket { Situacao = SituacoesDoTicket.Encerrado, SituacaoDeEncerramentoId = statusPadrao }, configuracao.EmpresaId, false, cancellationToken);
                 }
                 catch (AppException exception)
                 {

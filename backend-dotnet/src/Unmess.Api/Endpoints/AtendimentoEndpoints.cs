@@ -23,6 +23,10 @@ public static class AtendimentoEndpoints
 
         tickets.MapGet("/tab-rules", () => Results.Ok(RegrasDasAbas.Todas)).RequireCompanyPermission("tickets:view");
 
+        tickets.MapGet("/destinos-de-transferencia", async (TicketService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.DestinosDeTransferenciaAsync(cancellationToken)))
+            .RequireCompanyPermission("tickets:transfer");
+
         tickets.MapGet("/", async ([AsParameters] FiltrosDeTickets filtros, TicketService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.ListarAsync(filtros, cancellationToken)))
             .RequireCompanyPermission("tickets:view");
@@ -35,8 +39,15 @@ public static class AtendimentoEndpoints
                 Results.Ok(await servico.CriarAsync(dados, cancellationToken)))
             .RequireCompanyPermission("tickets:create");
 
-        tickets.MapPut("/{ticketId:int}", async (int ticketId, DadosDoTicket dados, TicketService servico, CancellationToken cancellationToken) =>
-                Results.Ok(await servico.AtualizarPelaRotaAsync(ticketId, dados, cancellationToken)))
+        tickets.MapPut("/{ticketId:int}", async (int ticketId, DadosDoTicket dados, TicketService servico, MensagemService mensagens, CancellationToken cancellationToken) =>
+            {
+                var ticket = await servico.AtualizarPelaRotaAsync(ticketId, dados, cancellationToken);
+                if (dados.EstaTransferindo && dados.Recado.Length > 0)
+                {
+                    await mensagens.RegistrarRecadoDeTransferenciaAsync(ticketId, dados.Recado, cancellationToken);
+                }
+                return Results.Ok(ticket);
+            })
             .RequireCompanyPermission("tickets:edit");
 
         tickets.MapDelete("/{ticketId:int}", async (int ticketId, TicketService servico, CancellationToken cancellationToken) =>

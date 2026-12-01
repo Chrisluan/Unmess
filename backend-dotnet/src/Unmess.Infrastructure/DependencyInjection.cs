@@ -43,6 +43,8 @@ public static class DependencyInjection
             })
             .Validate(options => !string.IsNullOrWhiteSpace(options.Secret), "Jwt:Secret or JWT_SECRET must be configured.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.RefreshSecret), "Jwt:RefreshSecret or JWT_REFRESH_SECRET must be configured.")
+            .Validate(options => options.Secret.Trim().Length >= 32 && options.RefreshSecret.Trim().Length >= 32,
+                "JWT_SECRET e JWT_REFRESH_SECRET precisam de ao menos 32 caracteres. Gere com: node scripts/rotacionar-segredos.js")
             .ValidateOnStart();
 
         services.AddSingleton<DatabaseClock>();

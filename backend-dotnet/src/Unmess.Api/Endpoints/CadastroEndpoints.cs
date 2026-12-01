@@ -17,6 +17,10 @@ public static class CadastroEndpoints
         MapRespostasRapidas(endpoints.MapGroup("/quick-answers").RequireAuthorization());
         MapSituacoesDeTicket(endpoints.MapGroup("/ticket-statuses").RequireAuthorization());
         MapHorarios(endpoints);
+        endpoints.MapGet("/configuracao/saude", async (ConfiguracaoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.SaudeAsync(cancellationToken)))
+            .RequireAuthorization()
+            .RequireCompanyPermission("settings:view");
         return endpoints;
     }
 
@@ -29,6 +33,10 @@ public static class CadastroEndpoints
         grupo.MapGet("/", async (ConfiguracaoService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.ListarAsync(cancellationToken)))
             .RequireCompanyPermission("settings:view");
+
+        grupo.MapPost("/userApiToken/gerar", async (ConfiguracaoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.GerarTokenDeApiAsync(cancellationToken)))
+            .RequireCompanyPermission("settings:edit");
 
         grupo.MapPut("/{settingKey}", async (string settingKey, DadosDaConfiguracao dados, ConfiguracaoService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.AtualizarAsync(settingKey, dados, cancellationToken)))

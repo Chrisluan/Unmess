@@ -24,18 +24,18 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | auth | `POST /auth/login`, `POST /auth/refresh_token`, `DELETE /auth/logout`, `POST /auth/select-company` | ✅ |
 | users | `GET/POST /users`, `GET/PUT/DELETE /users/:id` | ✅ (ao excluir, tickets abertos voltam a `pending`; os eventos de ticket entram com o módulo de tickets) |
 | access | `me`, `catalog`, CRUD de `roles`, `GET/PUT users/:id` | ✅ (respostas idênticas às do Node; `/permission-groups` removido como no Node) |
-| companies | CRUD (super) e `GET/PUT /company/branding` | ✅ |
-| settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key` | ✅ |
+| companies | CRUD (super), `GET/PUT /company/branding` e `GET/PUT /company/dados` | ✅ (empresa nova nasce com o cargo Administrador e os 4 motivos de encerramento padrão) |
+| settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key`, `POST /settings/userApiToken/gerar`, `GET /configuracao/saude` | ✅ (catálogo de configurações e motor de consistência com as 18 regras; recalcular preços ao mudar `precoModo`/`precoPercentual` entra com a fase de produtos) |
 | queues | CRUD `/queue` | ✅ |
 | tags | CRUD `/tags` e `PUT /tickets/:id/tags` | ✅ |
 | quick-answers | CRUD `/quick-answers` | ✅ |
 | ticket-statuses | CRUD `/ticket-statuses` | ✅ |
-| business-hours / holidays | 5 rotas | ✅ |
+| business-hours / holidays | 5 rotas | ✅ (validação de horas e consistência) |
 | stickers | 5 rotas | ✅ |
 | products | 5 rotas | ✅ |
-| customers | 6 rotas | ✅ |
+| customers | 6 rotas | ✅ (um contato só pode ter um cliente: 409 com `detalhes.customerId`) |
 | contacts | 9 rotas, incluindo importação | ✅ (validação de número, foto e importação via gateway) |
-| tickets | 6 rotas + regras de abas | ✅ |
+| tickets | 7 rotas + regras de abas | ✅ (acesso por conexão e fila, lista restrita às filas sem `tickets:viewAll`, transferir exige `tickets:transfer`, recado vira nota interna, `destinos-de-transferencia`) |
 | messages | 6 rotas (envio, mídia, edição, exclusão, notas internas, encaminhar) | ✅ |
 | whatsapp / sessions | CRUD de conexões + iniciar/reiniciar/remover sessão via gateway | ✅ |
 | api externa | `POST /api/messages/send` | ⏳ |
@@ -46,8 +46,8 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 
 | Item | Situação |
 | --- | --- |
-| Eventos do gateway → contatos, tickets e mensagens | ✅ (fila por opção, saudação, fora do horário, vCard, grupos, LID) |
-| Job de fechar tickets inativos | ✅ (a cada 5 min, mais a retomada das sessões ao iniciar) |
+| Eventos do gateway → contatos, tickets e mensagens | ✅ (fila por opção, saudação, fora do horário, vCard, grupos, LID com fusão de tickets, mensagens, clientes e negócios; envio religa ticket sem conexão) |
+| Job de fechar tickets inativos | ✅ (a cada 5 min, com o motivo padrão; suspenso se o motivo é obrigatório e não há padrão) |
 | Adaptador SignalR no frontend (`frontend/src/services/socket-io.js`) | ⏳ |
 | Troca do frontend para o .NET e remoção da pasta `backend/` | ⏳ |
 

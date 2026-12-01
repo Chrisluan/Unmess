@@ -11,6 +11,7 @@ public sealed class Produto : Entidade
     public decimal Preco { get; set; }
     public decimal Custo { get; set; }
     public string ModoDePreco { get; set; } = "unit";
+    public string FormacaoDePreco { get; set; } = "manual";
     public decimal MedidaMinima { get; set; }
     public string? Categoria { get; set; }
     public bool Ativo { get; set; } = true;

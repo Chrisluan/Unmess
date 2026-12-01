@@ -9,6 +9,7 @@ public sealed record ContatoDoTicket(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Nome,
     [property: JsonPropertyName("number")] string? Numero,
+    [property: JsonPropertyName("lid")] string? Lid,
     [property: JsonPropertyName("profilePicUrl")] string? FotoDePerfil,
     [property: JsonPropertyName("isKnown")] bool Conhecido)
 {
@@ -71,7 +72,7 @@ public sealed record TicketResposta(
         ticket.PrimeiraRespostaEm,
         ticket.EncerradoEm,
         ticket.Contato is { } contato
-            ? new ContatoDoTicket(contato.Id, contato.Nome, contato.Numero, contato.FotoDePerfil, contato.Conhecido)
+            ? new ContatoDoTicket(contato.Id, contato.Nome, contato.Numero, contato.Lid, contato.FotoDePerfil, contato.Conhecido)
             {
                 CamposExtras = comCamposDoContato ? contato.CamposExtras.OrderBy(campo => campo.Id).Select(CampoDoContatoResposta.De).ToList() : null
             }

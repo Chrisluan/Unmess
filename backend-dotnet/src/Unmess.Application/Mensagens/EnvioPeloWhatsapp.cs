@@ -25,6 +25,7 @@ public sealed partial class EnvioPeloWhatsapp(
     IFileStorage arquivos,
     IConversorDeAudio conversorDeAudio,
     JanelaDeAtendimento janela,
+    Conexoes.SeletorDeConexao seletorDeConexao,
     TimeProvider timeProvider,
     ILogger<EnvioPeloWhatsapp> logger)
 {
@@ -34,11 +35,26 @@ public sealed partial class EnvioPeloWhatsapp(
     [GeneratedRegex(@"^.*\.(jpe?g|png|gif)?$", RegexOptions.IgnoreCase)]
     private static partial Regex ImagemComum();
 
-    public static string ChatId(Ticket ticket) => $"{ticket.Contato?.Numero}@{(ticket.EhGrupo ? "g" : "c")}.us";
+    public static string DigitosDoLid(string? lid) => string.IsNullOrEmpty(lid) ? string.Empty : lid.Split('@')[0].Split(':')[0];
+
+    public static bool NumeroEhLid(string? numero, string? lid)
+    {
+        var digitos = DigitosDoLid(lid);
+        return string.IsNullOrEmpty(numero) || (digitos.Length > 0 && numero == digitos);
+    }
+
+    public static string ChatId(Ticket ticket)
+    {
+        var numero = ticket.Contato?.Numero;
+        var lid = ticket.Contato?.Lid;
+        if (ticket.EhGrupo) return $"{numero}@g.us";
+        if (NumeroEhLid(numero, lid) && !string.IsNullOrEmpty(lid)) return $"{DigitosDoLid(lid)}@lid";
+        return $"{numero}@c.us";
+    }
 
     public async Task<Mensagem> EnviarTextoAsync(Ticket ticket, string corpo, Mensagem? citada, string ultimaMensagem, int? usuarioId, CancellationToken cancellationToken)
     {
-        var sessao = Sessao(ticket);
+        var sessao = await SessaoReligadaAsync(ticket, cancellationToken);
         await janela.ExigirAbertaAsync(ticket, cancellationToken);
         GatewaySendResult enviado;
         try
@@ -56,7 +72,7 @@ public sealed partial class EnvioPeloWhatsapp(
 
     public async Task<Mensagem> EnviarMidiaAsync(Ticket ticket, MidiaParaEnvio midia, string ultimaMensagem, int? usuarioId, CancellationToken cancellationToken)
     {
-        var sessao = Sessao(ticket);
+        var sessao = await SessaoReligadaAsync(ticket, cancellationToken);
         await janela.ExigirAbertaAsync(ticket, cancellationToken);
         GatewaySendResult enviado;
         try
@@ -78,7 +94,7 @@ public sealed partial class EnvioPeloWhatsapp(
 
     public async Task<Mensagem> EnviarModeloAsync(Ticket ticket, GatewayTemplateSend modelo, string corpo, int? usuarioId, CancellationToken cancellationToken)
     {
-        var sessao = Sessao(ticket);
+        var sessao = await SessaoReligadaAsync(ticket, cancellationToken);
         GatewaySendResult enviado;
         try
         {
@@ -158,6 +174,23 @@ public sealed partial class EnvioPeloWhatsapp(
             UsuarioId = usuarioId,
             Momento = timeProvider.GetUtcNow()
         }, cancellationToken);
+    }
+
+    private async Task<string> SessaoReligadaAsync(Ticket ticket, CancellationToken cancellationToken)
+    {
+        if (ticket.ConexaoWhatsappId is null && ticket.EmpresaId is { } empresaId)
+        {
+            var conexao = await seletorDeConexao.PadraoAsync(empresaId, ticket.UsuarioId, null, cancellationToken);
+            var rastreado = await db.Tickets.FindAsync([ticket.Id], cancellationToken);
+            if (rastreado is not null)
+            {
+                rastreado.ConexaoWhatsappId = conexao.Id;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            ticket.ConexaoWhatsappId = conexao.Id;
+            logger.LogWarning("Ticket {TicketId} sem conexão religado à conexão {WhatsappId}", ticket.Id, conexao.Id);
+        }
+        return Sessao(ticket);
     }
 
     private static string Sessao(Ticket ticket) =>

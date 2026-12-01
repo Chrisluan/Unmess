@@ -16,6 +16,7 @@ using Unmess.Domain.Conexoes;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
 using Unmess.Domain.Filas;
+using Unmess.Domain.Financeiro;
 using Unmess.Domain.Layouts;
 using Unmess.Domain.Modulos;
 using Unmess.Domain.Veiculos;
@@ -52,6 +53,10 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public DbSet<Figurinha> Figurinhas => Set<Figurinha>();
     public DbSet<Mensagem> Mensagens => Set<Mensagem>();
     public DbSet<Negocio> Negocios => Set<Negocio>();
+    public DbSet<ContaFinanceira> ContasFinanceiras => Set<ContaFinanceira>();
+    public DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca => Set<IntegracaoDeCobranca>();
+    public DbSet<Insumo> Insumos => Set<Insumo>();
+    public DbSet<ComposicaoDoProduto> ComposicoesDeProduto => Set<ComposicaoDoProduto>();
     public DbSet<ModuloDaEmpresa> ModulosDaEmpresa => Set<ModuloDaEmpresa>();
     public DbSet<LayoutDeTela> Layouts => Set<LayoutDeTela>();
     public DbSet<Veiculo> Veiculos => Set<Veiculo>();
@@ -77,6 +82,8 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Vencimento).HasColumnName("dueDate");
             entity.Property(item => item.Logo).HasColumnName("logo");
             entity.Property(item => item.Ramo).HasColumnName("segment");
+            entity.Property(item => item.RazaoSocial).HasColumnName("legalName");
+            entity.Property(item => item.Endereco).HasColumnName("address");
         });
 
         modelBuilder.Entity<GrupoDePermissao>(entity =>
@@ -279,6 +286,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Preco).HasColumnName("price").HasPrecision(15, 2);
             entity.Property(item => item.Custo).HasColumnName("cost").HasPrecision(15, 2);
             entity.Property(item => item.ModoDePreco).HasColumnName("pricingMode");
+            entity.Property(item => item.FormacaoDePreco).HasColumnName("priceMode");
             entity.Property(item => item.MedidaMinima).HasColumnName("minMeasure").HasPrecision(10, 3);
             entity.Property(item => item.Categoria).HasColumnName("category");
             entity.Property(item => item.Ativo).HasColumnName("active");
@@ -391,6 +399,41 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.ContatoId).HasColumnName("contactId");
             entity.Property(item => item.GanhoEm).HasColumnName("wonAt");
             entity.Property(item => item.ArquivadoEm).HasColumnName("archivedAt");
+        });
+
+        modelBuilder.Entity<ContaFinanceira>(entity =>
+        {
+            Table(entity, "FinancialAccounts");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Tipo).HasColumnName("kind");
+            entity.Property(item => item.Ativa).HasColumnName("active");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<IntegracaoDeCobranca>(entity =>
+        {
+            Table(entity, "CompanyIntegrations");
+            entity.Property(item => item.Ativa).HasColumnName("active");
+            entity.Property(item => item.ChaveCifrada).HasColumnName("apiKeyEncrypted");
+            entity.Property(item => item.ContaId).HasColumnName("accountId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<Insumo>(entity =>
+        {
+            Table(entity, "Supplies");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Ativo).HasColumnName("active");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<ComposicaoDoProduto>(entity =>
+        {
+            Table(entity, "ProductSupplies");
+            entity.Property(item => item.ProdutoId).HasColumnName("productId");
+            entity.Property(item => item.InsumoId).HasColumnName("supplyId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.HasOne(item => item.Insumo).WithMany().HasForeignKey(item => item.InsumoId);
         });
 
         modelBuilder.Entity<ModuloDaEmpresa>(entity =>

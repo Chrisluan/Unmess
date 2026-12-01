@@ -13,7 +13,10 @@ public sealed class AppExceptionHandler(ILogger<AppExceptionHandler> logger) : I
             case AppException appException:
                 logger.LogWarning("{StatusCode} {Message}", appException.StatusCode, appException.Message);
                 httpContext.Response.StatusCode = appException.StatusCode;
-                await httpContext.Response.WriteAsJsonAsync(new { error = appException.Message }, cancellationToken);
+                object corpo = appException.Detalhes is null
+                    ? new { error = appException.Message }
+                    : new { error = appException.Message, detalhes = appException.Detalhes };
+                await httpContext.Response.WriteAsJsonAsync(corpo, cancellationToken);
                 return true;
             case BadHttpRequestException or JsonException:
                 httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;

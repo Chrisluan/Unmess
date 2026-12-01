@@ -1,8 +1,10 @@
 namespace Unmess.Application.Common;
 
-public class AppException(string message, int statusCode = 400) : Exception(message)
+public class AppException(string message, int statusCode = 400, object? detalhes = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
+
+    public object? Detalhes { get; } = detalhes;
 
     public static AppException NotFound(string message) => new(message, 404);
     public static AppException Forbidden(string message = ErrorCodes.NoPermission) => new(message, 403);

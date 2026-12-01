@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
@@ -21,7 +23,7 @@ public sealed record ConfiguracaoResposta(
 
 public sealed record DadosDaConfiguracao
 {
-    [JsonPropertyName("value")] public string? Valor { get; init; }
+    [JsonPropertyName("value")] public JsonElement Valor { get; init; }
 }
 
 public sealed class LeitorDeConfiguracoes(IUnmessDbContext db)
@@ -52,8 +54,11 @@ public sealed class ConfiguracaoService(
     IUnmessDbContext db,
     IUsuarioAtual usuarioAtual,
     LeitorDeConfiguracoes leitor,
-    IRealtimePublisher realtime)
+    IRealtimePublisher realtime,
+    Consistencia.MotorDeConsistencia consistencia)
 {
+    public const string ChaveDoTokenDeApi = "userApiToken";
+
     private static readonly IReadOnlyList<(string Chave, string Padrao)> ConfiguracoesDeAtendimento =
     [
         ("signMessages", "enabled"),
@@ -84,20 +89,40 @@ public sealed class ConfiguracaoService(
     public async Task<ConfiguracaoResposta> AtualizarAsync(string chave, DadosDaConfiguracao dados, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var configuracao = await db.Configuracoes.FirstOrDefaultAsync(item => item.Chave == chave && item.EmpresaId == empresaId, cancellationToken);
-        if (configuracao is null)
-        {
-            configuracao = new Configuracao { Chave = chave, Valor = dados.Valor ?? string.Empty, EmpresaId = empresaId };
-            db.Configuracoes.Add(configuracao);
-        }
-        else if (dados.Valor is not null)
-        {
-            configuracao.Valor = dados.Valor;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+        var valor = CatalogoDeConfiguracoes.Normalizar(chave, dados.Valor);
+        var configuracao = await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.Configuracao,
+            () => GravarAsync(empresaId, chave, valor, cancellationToken), cancellationToken);
         var resposta = ConfiguracaoResposta.De(configuracao);
         await realtime.ToCompanyAsync(empresaId, "settings", new { action = "update", setting = resposta }, cancellationToken);
         return resposta;
+    }
+
+    public async Task<ConfiguracaoResposta> GerarTokenDeApiAsync(CancellationToken cancellationToken)
+    {
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        var configuracao = await GravarAsync(empresaId, ChaveDoTokenDeApi, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), cancellationToken);
+        var resposta = ConfiguracaoResposta.De(configuracao);
+        await realtime.ToCompanyAsync(empresaId, "settings", new { action = "update", setting = resposta }, cancellationToken);
+        return resposta;
+    }
+
+    public async Task<object> SaudeAsync(CancellationToken cancellationToken) =>
+        new { problemas = await consistencia.SaudeAsync(usuarioAtual.EmpresaIdObrigatoria()) };
+
+    private async Task<Configuracao> GravarAsync(int empresaId, string chave, string valor, CancellationToken cancellationToken)
+    {
+        var configuracao = await db.Configuracoes.FirstOrDefaultAsync(item => item.Chave == chave && item.EmpresaId == empresaId, cancellationToken);
+        if (configuracao is null)
+        {
+            configuracao = new Configuracao { Chave = chave, Valor = valor, EmpresaId = empresaId };
+            db.Configuracoes.Add(configuracao);
+        }
+        else
+        {
+            configuracao.Valor = valor;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return configuracao;
     }
 }

@@ -120,6 +120,18 @@ public sealed class MensagemService(
         await envio.EnviarTextoAsync(ticket, FormatadorDeMensagem.Formatar(corpo, ticket.Contato), citada, corpo, null, cancellationToken);
     }
 
+    public async Task RegistrarRecadoDeTransferenciaAsync(int ticketId, string recado, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await CriarNotaInternaAsync(ticketId, new DadosDaMensagem { Corpo = recado.Length > 2000 ? recado[..2000] : recado }, cancellationToken);
+        }
+        catch (AppException exception)
+        {
+            logger.LogError(exception, "Erro ao gravar o recado da transferência do ticket {TicketId}", ticketId);
+        }
+    }
+
     public async Task<MensagemResposta> CriarNotaInternaAsync(int ticketId, DadosDaMensagem dados, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(dados.Corpo))

@@ -54,9 +54,34 @@ public sealed record DadosDoFeriado
     [JsonPropertyName("recurring")] public bool? Recorrente { get; init; }
 }
 
-public sealed class HorarioDeAtendimentoService(IUnmessDbContext db, IUsuarioAtual usuarioAtual)
+public sealed partial class HorarioDeAtendimentoService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, Consistencia.MotorDeConsistencia consistencia)
 {
+    public const string ErroHorariosInvalidos = "ERR_BUSINESS_HOURS_INVALID";
+    public const string ErroHoraInvalida = "ERR_BUSINESS_HOURS_INVALID_TIME";
     public const string ErroFeriadoInvalido = "ERR_INVALID_HOLIDAY";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$")]
+    private static partial System.Text.RegularExpressions.Regex Hora();
+
+    public static IReadOnlyList<DiaDeAtendimento> ValidarDias(IReadOnlyList<DiaDeAtendimento>? dias)
+    {
+        if (dias is null)
+        {
+            throw new AppException(ErroHorariosInvalidos);
+        }
+        foreach (var dia in dias)
+        {
+            if (dia.DiaDaSemana is < 0 or > 6)
+            {
+                throw new AppException(ErroHorariosInvalidos);
+            }
+            if (dia.Inicio is null || dia.Fim is null || !Hora().IsMatch(dia.Inicio) || !Hora().IsMatch(dia.Fim))
+            {
+                throw new AppException(ErroHoraInvalida);
+            }
+        }
+        return dias;
+    }
     public const string ErroFeriadoDuplicado = "ERR_DUPLICATED_HOLIDAY";
     public const string ErroFeriadoNaoEncontrado = "ERR_NO_HOLIDAY_FOUND";
 
@@ -69,24 +94,28 @@ public sealed class HorarioDeAtendimentoService(IUnmessDbContext db, IUsuarioAtu
     public async Task<IReadOnlyList<HorarioResposta>> SalvarHorariosAsync(DadosDosHorarios dados, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var existentes = await db.HorariosDeAtendimento.Where(item => item.EmpresaId == empresaId).ToListAsync(cancellationToken);
-        foreach (var dia in dados.Dias ?? [])
+        var dias = ValidarDias(dados.Dias);
+        return await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.Horario, async () =>
         {
-            var horario = existentes.FirstOrDefault(item => item.DiaDaSemana == dia.DiaDaSemana);
-            if (horario is null)
+            var existentes = await db.HorariosDeAtendimento.Where(item => item.EmpresaId == empresaId).ToListAsync(cancellationToken);
+            foreach (var dia in dias)
             {
-                horario = new HorarioDeAtendimento { DiaDaSemana = dia.DiaDaSemana, EmpresaId = empresaId };
-                db.HorariosDeAtendimento.Add(horario);
-                existentes.Add(horario);
+                var horario = existentes.FirstOrDefault(item => item.DiaDaSemana == dia.DiaDaSemana);
+                if (horario is null)
+                {
+                    horario = new HorarioDeAtendimento { DiaDaSemana = dia.DiaDaSemana, EmpresaId = empresaId };
+                    db.HorariosDeAtendimento.Add(horario);
+                    existentes.Add(horario);
+                }
+
+                horario.Ativo = dia.Ativo == true;
+                horario.Inicio = dia.Inicio;
+                horario.Fim = dia.Fim;
             }
 
-            if (dia.Ativo is not null) horario.Ativo = dia.Ativo.Value;
-            if (dia.Inicio is not null) horario.Inicio = dia.Inicio;
-            if (dia.Fim is not null) horario.Fim = dia.Fim;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        return await HorariosAsync(empresaId, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            return await HorariosAsync(empresaId, cancellationToken);
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<FeriadoResposta>> ListarFeriadosAsync(CancellationToken cancellationToken)

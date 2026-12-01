@@ -29,7 +29,7 @@ public sealed record DadosDaFila
     [JsonPropertyName("isDefault")] public bool? Padrao { get; init; }
 }
 
-public sealed partial class FilaService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, IRealtimePublisher realtime)
+public sealed partial class FilaService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, IRealtimePublisher realtime, Consistencia.MotorDeConsistencia consistencia)
 {
     public const string ErroNomeInvalido = "ERR_QUEUE_INVALID_NAME";
     public const string ErroNomeDuplicado = "ERR_QUEUE_NAME_ALREADY_EXISTS";
@@ -91,18 +91,22 @@ public sealed partial class FilaService(IUnmessDbContext db, IUsuarioAtual usuar
             throw new AppException(ErroCorInvalida);
         }
 
-        var fila = await BuscarAsync(id, empresaId, cancellationToken);
-        if (dados.Padrao == true)
+        var fila = await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.Fila, async () =>
         {
-            await db.Filas.Where(outra => outra.EmpresaId == empresaId && outra.Id != id)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(outra => outra.Padrao, false), cancellationToken);
-        }
+            var encontrada = await BuscarAsync(id, empresaId, cancellationToken);
+            if (dados.Padrao == true)
+            {
+                await db.Filas.Where(outra => outra.EmpresaId == empresaId && outra.Id != id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(outra => outra.Padrao, false), cancellationToken);
+            }
 
-        if (dados.Nome is not null) fila.Nome = dados.Nome;
-        fila.Cor = dados.Cor;
-        if (dados.MensagemDeSaudacao is not null) fila.MensagemDeSaudacao = dados.MensagemDeSaudacao;
-        if (dados.Padrao is not null) fila.Padrao = dados.Padrao.Value;
-        await db.SaveChangesAsync(cancellationToken);
+            if (dados.Nome is not null) encontrada.Nome = dados.Nome;
+            encontrada.Cor = dados.Cor;
+            if (dados.MensagemDeSaudacao is not null) encontrada.MensagemDeSaudacao = dados.MensagemDeSaudacao;
+            if (dados.Padrao is not null) encontrada.Padrao = dados.Padrao.Value;
+            await db.SaveChangesAsync(cancellationToken);
+            return encontrada;
+        }, cancellationToken);
 
         var resposta = FilaResposta.De(fila);
         await realtime.ToCompanyAsync(empresaId, "queue", new { action = "update", queue = resposta }, cancellationToken);
@@ -112,9 +116,11 @@ public sealed partial class FilaService(IUnmessDbContext db, IUsuarioAtual usuar
     public async Task RemoverAsync(int id, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var fila = await BuscarAsync(id, empresaId, cancellationToken);
-        db.Filas.Remove(fila);
-        await db.SaveChangesAsync(cancellationToken);
+        await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.Fila, async () =>
+        {
+            db.Filas.Remove(await BuscarAsync(id, empresaId, cancellationToken));
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
         await realtime.ToCompanyAsync(empresaId, "queue", new { action = "delete", queueId = id }, cancellationToken);
     }
 

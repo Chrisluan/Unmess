@@ -60,7 +60,20 @@ public sealed record IdentidadeVisual(
     [property: JsonPropertyName("name")] string? Nome,
     [property: JsonPropertyName("logo")] string? Logo);
 
-public sealed class EmpresaService(
+public sealed record DadosParaDocumentos(
+    [property: System.Text.Json.Serialization.JsonPropertyName("id")] int Id,
+    [property: System.Text.Json.Serialization.JsonPropertyName("name")] string Nome,
+    [property: System.Text.Json.Serialization.JsonPropertyName("legalName")] string? RazaoSocial,
+    [property: System.Text.Json.Serialization.JsonPropertyName("document")] string? Documento,
+    [property: System.Text.Json.Serialization.JsonPropertyName("address")] string? Endereco,
+    [property: System.Text.Json.Serialization.JsonPropertyName("phone")] string? Telefone,
+    [property: System.Text.Json.Serialization.JsonPropertyName("email")] string? Email)
+{
+    public static DadosParaDocumentos De(Empresa empresa) =>
+        new(empresa.Id, empresa.Nome, empresa.RazaoSocial, empresa.Documento, empresa.Endereco, empresa.Telefone, empresa.Email);
+}
+
+public sealed partial class EmpresaService(
     IUnmessDbContext db,
     IUsuarioAtual usuarioAtual,
     IPasswordHasher passwordHasher,
@@ -68,6 +81,58 @@ public sealed class EmpresaService(
     IRealtimePublisher realtime)
 {
     public const string ErroEmpresaNaoEncontrada = "ERR_NO_COMPANY_FOUND";
+    public const string ErroEmailInvalido = "ERR_INVALID_EMAIL";
+
+    private static readonly string[] CamposDosDocumentos = ["legalName", "document", "address", "phone", "email"];
+
+    public static readonly IReadOnlyList<(string Nome, string Cor, bool Padrao)> MotivosPadrao =
+    [
+        ("Atendimento concluído", "#66bb6a", true),
+        ("Sem resposta do cliente", "#90a4ae", false),
+        ("Venda realizada", "#2576d2", false),
+        ("Não tivemos interesse do cliente", "#ef5350", false)
+    ];
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[^\s@]+@[^\s@]+\.[^\s@]+$")]
+    private static partial System.Text.RegularExpressions.Regex EmailSimples();
+
+    public async Task<DadosParaDocumentos> DadosParaDocumentosAsync(CancellationToken cancellationToken) =>
+        DadosParaDocumentos.De(await BuscarAsync(usuarioAtual.EmpresaIdObrigatoria(), cancellationToken));
+
+    public async Task<DadosParaDocumentos> AtualizarDadosParaDocumentosAsync(System.Text.Json.JsonElement corpo, CancellationToken cancellationToken)
+    {
+        var empresa = await BuscarAsync(usuarioAtual.EmpresaIdObrigatoria(), cancellationToken);
+        var valores = new Dictionary<string, string?>();
+        foreach (var campo in CamposDosDocumentos)
+        {
+            if (corpo.ValueKind != System.Text.Json.JsonValueKind.Object || !corpo.TryGetProperty(campo, out var valor))
+            {
+                continue;
+            }
+            var texto = valor.ValueKind switch
+            {
+                System.Text.Json.JsonValueKind.Null => string.Empty,
+                System.Text.Json.JsonValueKind.String => valor.GetString() ?? string.Empty,
+                _ => valor.GetRawText()
+            };
+            texto = texto.Trim();
+            texto = texto.Length > 255 ? texto[..255] : texto;
+            valores[campo] = texto.Length == 0 ? null : texto;
+        }
+
+        if (valores.GetValueOrDefault("email") is { } email && !EmailSimples().IsMatch(email))
+        {
+            throw new AppException(ErroEmailInvalido);
+        }
+
+        if (valores.TryGetValue("legalName", out var razao)) empresa.RazaoSocial = razao;
+        if (valores.TryGetValue("document", out var documento)) empresa.Documento = documento;
+        if (valores.TryGetValue("address", out var endereco)) empresa.Endereco = endereco;
+        if (valores.TryGetValue("phone", out var telefone)) empresa.Telefone = telefone;
+        if (valores.TryGetValue("email", out var novoEmail)) empresa.Email = novoEmail;
+        await db.SaveChangesAsync(cancellationToken);
+        return DadosParaDocumentos.De(empresa);
+    }
     public const string ErroDocumentoDuplicado = "ERR_DUPLICATED_COMPANY_DOCUMENT";
     public const string ErroEmpresaComUsuarios = "ERR_COMPANY_HAS_USERS";
     public const string ErroNomeObrigatorio = "ERR_COMPANY_NAME_REQUIRED";
@@ -134,6 +199,10 @@ public sealed class EmpresaService(
         };
         db.Usuarios.Add(administrador);
         CriarQuadrosPadrao(empresa.Id);
+        foreach (var (nome, cor, padrao) in MotivosPadrao)
+        {
+            db.SituacoesDeTicket.Add(new Domain.Atendimento.SituacaoDeTicket { Nome = nome, Cor = cor, Tipo = "closed", Padrao = padrao, EmpresaId = empresa.Id });
+        }
         await db.SaveChangesAsync(cancellationToken);
         await transacao.CommitAsync(cancellationToken);
 

@@ -13,6 +13,7 @@ using Unmess.Domain.RespostasRapidas;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
 using Unmess.Domain.Filas;
+using Unmess.Domain.Financeiro;
 using Unmess.Domain.Layouts;
 using Unmess.Domain.Modulos;
 using Unmess.Domain.Veiculos;
@@ -45,6 +46,10 @@ public interface IUnmessDbContext
     DbSet<Figurinha> Figurinhas { get; }
     DbSet<Mensagem> Mensagens { get; }
     DbSet<Negocio> Negocios { get; }
+    DbSet<ContaFinanceira> ContasFinanceiras { get; }
+    DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca { get; }
+    DbSet<Insumo> Insumos { get; }
+    DbSet<ComposicaoDoProduto> ComposicoesDeProduto { get; }
     DbSet<ModuloDaEmpresa> ModulosDaEmpresa { get; }
     DbSet<LayoutDeTela> Layouts { get; }
     DbSet<Veiculo> Veiculos { get; }
