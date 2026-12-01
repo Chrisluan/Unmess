@@ -6,8 +6,24 @@ using Unmess.Domain.Usuarios;
 
 namespace Unmess.Api.Authentication;
 
+public sealed record PermissaoExigida(string Permissao);
+
 public static class AccessFilters
 {
+    public static void AuditarPermissoes(IEnumerable<EndpointDataSource> fontes)
+    {
+        var desconhecidas = fontes.SelectMany(fonte => fonte.Endpoints)
+            .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<PermissaoExigida>()
+                .Select(exigida => (Rota: endpoint.DisplayName, exigida.Permissao)))
+            .Where(item => !CatalogoDePermissoes.Existe(item.Permissao))
+            .ToList();
+        if (desconhecidas.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Permissões fora do catálogo: " + string.Join("; ", desconhecidas.Select(item => $"{item.Permissao} em {item.Rota}")));
+        }
+    }
+
     public static TBuilder RequireCompany<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilter(async (context, next) =>
         {
@@ -16,7 +32,7 @@ public static class AccessFilters
         });
 
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, string permission) where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (context, next) =>
+        builder.WithMetadata(new PermissaoExigida(permission)).AddEndpointFilter(async (context, next) =>
         {
             var services = context.HttpContext.RequestServices;
             var usuario = services.GetRequiredService<IUsuarioAtual>().Exigir();

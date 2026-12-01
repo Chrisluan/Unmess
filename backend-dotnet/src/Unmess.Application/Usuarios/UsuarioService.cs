@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
+using Unmess.Application.Permissoes;
 using Unmess.Domain.Usuarios;
 
 namespace Unmess.Application.Usuarios;
@@ -10,8 +10,13 @@ public sealed class UsuarioService(
     IUsuarioAtual usuarioAtual,
     IPasswordHasher passwordHasher,
     IRealtimePublisher realtime,
+    ResolvedorDePermissoes permissoes,
+    AcessoService acessos,
     TimeProvider timeProvider)
 {
+    public const string ErroSemPoderDeCargo =
+        "Você pode cadastrar pessoas, mas não definir o cargo delas. Cadastre sem cargo e peça a quem gerencia acessos para atribuí-lo.";
+
     public const string ErroUsuarioNaoEncontrado = "ERR_NO_USER_FOUND";
     public const string ErroEmailDuplicado = "An user with this email already exists.";
 
@@ -28,6 +33,7 @@ public sealed class UsuarioService(
         var usuarios = await consulta
             .Include(usuario => usuario.Filas)
             .Include(usuario => usuario.ConexaoWhatsapp)
+            .Include(usuario => usuario.Cargo)
             .OrderByDescending(usuario => usuario.CriadoEm)
             .Skip(deslocamento)
             .Take(Paging.PageSize)
@@ -38,6 +44,9 @@ public sealed class UsuarioService(
             usuario.Id,
             usuario.Email,
             usuario.Perfil,
+            usuario.CargoId,
+            usuario.ExcecoesDeAcesso,
+            usuario.Cargo is { } cargo ? new CargoResumo(cargo.Id, cargo.Nome, cargo.Sistema) : null,
             usuario.CriadoEm,
             usuario.MaximoDeTicketsSimultaneos,
             usuario.Online,
@@ -75,14 +84,27 @@ public sealed class UsuarioService(
         Validation.Required(dados.Senha, "password");
         Validation.MinLength(dados.Senha, "password", 5);
 
+        int? cargoId = null;
+        if (dados.CargoId is > 0)
+        {
+            var ator = await permissoes.ResolverAsync(usuarioAtual.Exigir().Id, cancellationToken);
+            if (!ator.EhSuper && !ator.Permissoes.Contains("roles:assign"))
+            {
+                throw AppException.Forbidden(ErroSemPoderDeCargo);
+            }
+            var cargo = await acessos.BuscarCargoAsync(dados.CargoId.Value, empresaId, cancellationToken);
+            GuardasDeAcesso.PodeConceder(ator, RegrasDeAcesso.PermissoesDoCargo(cargo));
+            cargoId = cargo.Id;
+        }
+
         var usuario = new Usuario
         {
             Nome = dados.Nome!,
             Email = dados.Email!,
             HashDaSenha = passwordHasher.Hash(dados.Senha!),
-            Perfil = string.IsNullOrEmpty(dados.Perfil) ? PerfilConversor.Admin : dados.Perfil,
+            Perfil = PerfilConversor.Membro,
             EmpresaId = empresaId,
-            GrupoDePermissaoId = dados.GrupoDePermissaoId is > 0 ? dados.GrupoDePermissaoId : null,
+            CargoId = cargoId,
             MaximoDeTicketsSimultaneos = dados.MaximoDeTicketsSimultaneos ?? 0,
             ConexaoWhatsappId = dados.ConexaoWhatsappId is > 0 ? dados.ConexaoWhatsappId : null,
             Filas = await FilasAsync(dados.FilaIds, cancellationToken)
@@ -120,31 +142,15 @@ public sealed class UsuarioService(
         {
             usuario.HashDaSenha = passwordHasher.Hash(dados.Senha);
         }
-        if (dados.Perfil is not null)
-        {
-            usuario.Perfil = dados.Perfil;
-        }
         if (dados.Nome is not null)
         {
             usuario.Nome = dados.Nome;
         }
 
         usuario.ConexaoWhatsappId = dados.ConexaoWhatsappId is > 0 ? dados.ConexaoWhatsappId : null;
-        if (dados.GrupoDePermissaoId is not null)
-        {
-            usuario.GrupoDePermissaoId = dados.GrupoDePermissaoId;
-        }
         if (dados.MaximoDeTicketsSimultaneos is not null)
         {
             usuario.MaximoDeTicketsSimultaneos = dados.MaximoDeTicketsSimultaneos.Value;
-        }
-        if (dados.PermissoesPersonalizadas is not null)
-        {
-            usuario.PermissoesPersonalizadas = JsonSerializer.Serialize(new
-            {
-                add = dados.PermissoesPersonalizadas.Adicionar,
-                remove = dados.PermissoesPersonalizadas.Remover
-            });
         }
 
         usuario.Filas.Clear();
@@ -181,6 +187,7 @@ public sealed class UsuarioService(
         await db.Usuarios.AsNoTracking()
             .Include(usuario => usuario.Filas)
             .Include(usuario => usuario.ConexaoWhatsapp)
+            .Include(usuario => usuario.Cargo)
             .FirstOrDefaultAsync(usuario => usuario.Id == id, cancellationToken)
         ?? throw AppException.NotFound(ErroUsuarioNaoEncontrado);
 

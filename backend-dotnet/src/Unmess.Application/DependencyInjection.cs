@@ -33,7 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ResolvedorDeEscopos>();
         services.AddScoped<SessionService>();
         services.AddScoped<UsuarioService>();
-        services.AddScoped<GrupoDePermissaoService>();
+        services.AddScoped<AcessoService>();
         services.AddScoped<EmpresaService>();
         services.AddScoped<LeitorDeConfiguracoes>();
         services.AddScoped<ConfiguracaoService>();

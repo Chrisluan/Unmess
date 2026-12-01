@@ -90,7 +90,7 @@ app.MapWhoAmIEndpoints();
 app.MapGatewayEventsEndpoints();
 app.MapAuthEndpoints();
 app.MapUsuarioEndpoints();
-app.MapGrupoDePermissaoEndpoints();
+app.MapAcessoEndpoints();
 app.MapEmpresaEndpoints();
 app.MapCadastroEndpoints();
 app.MapContatoEClienteEndpoints();
@@ -99,6 +99,8 @@ app.MapPlataformaEndpoints();
 app.MapVeiculoEndpoints();
 app.MapCanalEndpoints();
 app.MapHub<RealtimeHub>(RealtimeHub.Path);
+
+AccessFilters.AuditarPermissoes(((IEndpointRouteBuilder)app).DataSources);
 
 app.Run();
 

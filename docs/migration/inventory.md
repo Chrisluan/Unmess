@@ -11,7 +11,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | Banco (EF Core sobre o MySQL existente) | ✅ | tabelas e colunas do Sequelize mapeadas; datas gravadas em -03:00 como o Sequelize |
 | Erros `{ "error": "..." }` com os mesmos códigos | ✅ | `AppException` + `AppExceptionHandler` |
 | JWT compatível (15 min) e refresh token no cookie `jrt` (7 dias) | ✅ | 401 sem token, 403 com token inválido, como o frontend espera |
-| Permissões por grupo e sobrescritas individuais | ✅ | catálogo gerado a partir do Node |
+| Acesso por cargos, exceções individuais e escopos | ✅ | catálogo embutido em `Permissoes/catalogo-de-permissoes.json`, gerado do Node por `node scripts/gerar-catalogo-de-permissoes.js`; o boot recusa rota com permissão fora do catálogo |
 | CORS (rede local, Tailscale, `PUBLIC_ORIGINS`) | ✅ | |
 | Limite de requisições (600/min) e de tentativas de login (10 falhas/15 min) | ✅ | |
 | Arquivos em `/public` e upload com lista de tipos permitidos | ✅ | |
@@ -23,7 +23,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | --- | --- | --- |
 | auth | `POST /auth/login`, `POST /auth/refresh_token`, `DELETE /auth/logout`, `POST /auth/select-company` | ✅ |
 | users | `GET/POST /users`, `GET/PUT/DELETE /users/:id` | ✅ (ao excluir, tickets abertos voltam a `pending`; os eventos de ticket entram com o módulo de tickets) |
-| permission-groups | `available`, `modules`, `user/:id`, CRUD | ✅ |
+| access | `me`, `catalog`, CRUD de `roles`, `GET/PUT users/:id` | ✅ (respostas idênticas às do Node; `/permission-groups` removido como no Node) |
 | companies | CRUD (super) e `GET/PUT /company/branding` | ✅ |
 | settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key` | ✅ |
 | queues | CRUD `/queue` | ✅ |

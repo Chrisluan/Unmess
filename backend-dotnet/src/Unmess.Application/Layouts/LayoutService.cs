@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
+using Unmess.Application.Permissoes;
 using Unmess.Application.Ramos;
 using Unmess.Application.Usuarios;
 using Unmess.Domain.Layouts;
@@ -35,7 +36,7 @@ public static class OrigensDeLayout
     public const string Padrao = "default";
 }
 
-public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, RamoService ramos)
+public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usuarioAtual, RamoService ramos, ResolvedorDePermissoes permissoes)
 {
     public const string ErroSlotInvalido = "ERR_LAYOUT_SLOT_INVALID";
     public const string ErroEscopoInvalido = "ERR_LAYOUT_SCOPE_INVALID";
@@ -59,6 +60,7 @@ public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usu
         var doCargo = cargoId is null ? null : registros.FirstOrDefault(item => item.Escopo == EscoposDeLayout.Cargo && item.CargoId == cargoId);
         var doUsuario = registros.FirstOrDefault(item => item.Escopo == EscoposDeLayout.Usuario && item.UsuarioId == usuario.Id);
         var travado = daEmpresa?.Travado == true || doCargo?.Travado == true;
+        var gerencia = await GerenciaAsync(usuario.Id, cancellationToken);
 
         var (itens, origem) = Escolher(daEmpresa, doCargo, doUsuario) switch
         {
@@ -66,7 +68,7 @@ public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usu
             null => await PadraoAsync(slot, empresaId, cancellationToken)
         };
 
-        return new LayoutResposta(slot, itens, origem, travado, !travado || usuario.EhAdmin, usuario.EhAdmin, cargoId);
+        return new LayoutResposta(slot, itens, origem, travado, !travado || gerencia, gerencia, cargoId);
     }
 
     public async Task<LayoutResposta> SalvarAsync(string slot, DadosDoLayout dados, CancellationToken cancellationToken)
@@ -81,7 +83,7 @@ public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usu
         }
 
         var itens = Validar(dados.Itens);
-        var registro = await RegistroParaGravarAsync(slot, escopo, dados.CargoId, usuario.Id, usuario.EhAdmin, empresaId, cancellationToken);
+        var registro = await RegistroParaGravarAsync(slot, escopo, dados.CargoId, usuario.Id, await GerenciaAsync(usuario.Id, cancellationToken), empresaId, cancellationToken);
         registro.Itens = JsonSerializer.Serialize(itens);
         registro.Travado = escopo != EscoposDeLayout.Usuario && dados.Travado == true;
         await db.SaveChangesAsync(cancellationToken);
@@ -98,7 +100,7 @@ public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usu
         {
             throw new AppException(ErroEscopoInvalido);
         }
-        if (escopo != EscoposDeLayout.Usuario && !usuario.EhAdmin)
+        if (escopo != EscoposDeLayout.Usuario && !await GerenciaAsync(usuario.Id, cancellationToken))
         {
             throw AppException.Forbidden();
         }
@@ -194,6 +196,9 @@ public sealed partial class LayoutService(IUnmessDbContext db, IUsuarioAtual usu
         return registros.FirstOrDefault(item => item.Escopo == escopo)
             ?? Novo(new LayoutDeTela { EmpresaId = empresaId, Slot = slot, Escopo = escopo });
     }
+
+    private Task<bool> GerenciaAsync(int usuarioId, CancellationToken cancellationToken) =>
+        permissoes.PossuiAsync(usuarioId, "settings:edit", cancellationToken);
 
     private LayoutDeTela Novo(LayoutDeTela registro)
     {

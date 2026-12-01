@@ -24,7 +24,7 @@ public static class PlataformaEndpoints
 
         grupo.MapPut("/{moduleKey}", async (string moduleKey, DadosDoModulo dados, ModuloService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.AlterarAsync(moduleKey, dados, cancellationToken)))
-            .RequireAdmin();
+            .RequirePermission("settings:edit");
     }
 
     private static void MapRamos(RouteGroupBuilder grupo)
@@ -36,7 +36,7 @@ public static class PlataformaEndpoints
 
         grupo.MapPost("/{segmentKey}/apply", async (string segmentKey, RamoService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.AplicarAsync(segmentKey, cancellationToken)))
-            .RequireAdmin();
+            .RequirePermission("settings:edit");
     }
 
     private static void MapLayouts(RouteGroupBuilder grupo)

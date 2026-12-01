@@ -22,6 +22,7 @@ public sealed class Usuario : Entidade
     public int? CargoId { get; set; }
     public Cargo? Cargo { get; set; }
     public string? ExcecoesDeEscopo { get; set; }
+    public string? ExcecoesDeAcesso { get; set; }
     public bool Online { get; set; }
     public int MaximoDeTicketsSimultaneos { get; set; }
     public DateTimeOffset? VistoPorUltimoEm { get; set; }

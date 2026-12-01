@@ -12,6 +12,7 @@ public static class PerfilConversor
     public const string Admin = "admin";
     public const string Super = "super";
     public const string Usuario = "user";
+    public const string Membro = "member";
 
     public static Perfil DoTexto(string? valor) => valor?.ToLowerInvariant() switch
     {

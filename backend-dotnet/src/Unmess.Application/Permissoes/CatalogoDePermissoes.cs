@@ -1,136 +1,126 @@
+using System.Text.Json;
+
 namespace Unmess.Application.Permissoes;
 
-public sealed record ModuloDePermissao(string Rotulo, IReadOnlyDictionary<string, string> Permissoes);
+public sealed record AcaoDoCatalogo(string Modulo, string Acao, string Nivel, IReadOnlyList<string> Requer);
+
+public sealed record ModeloDeCargo(string Slug, string Nome, string Descricao, IReadOnlyList<string> Permissoes);
 
 public static class CatalogoDePermissoes
 {
-    public static readonly IReadOnlyDictionary<string, ModuloDePermissao> Modulos = new Dictionary<string, ModuloDePermissao>
+    public const string Recurso = "Unmess.Application.Permissoes.catalogo-de-permissoes.json";
+    public static readonly IReadOnlyList<string> Niveis = ["ver", "operar", "gerenciar"];
+
+    private static readonly JsonDocument Documento = Carregar();
+
+    public static JsonElement Modulos => Documento.RootElement.GetProperty("modules");
+
+    public static JsonElement DimensoesDeEscopo => Documento.RootElement.GetProperty("scopes");
+
+    public static string SlugDoAdministrador => Documento.RootElement.GetProperty("adminSlug").GetString()!;
+
+    public static readonly IReadOnlyList<string> Todas =
+        Documento.RootElement.GetProperty("all").EnumerateArray().Select(item => item.GetString()!).ToList();
+
+    public static readonly IReadOnlyList<string> ChavesDeEscopo =
+        DimensoesDeEscopo.EnumerateObject().Select(item => item.Name).ToList();
+
+    public static readonly IReadOnlyList<ModeloDeCargo> Modelos =
+        Documento.RootElement.GetProperty("templates").EnumerateArray()
+            .Select(item => new ModeloDeCargo(
+                item.GetProperty("slug").GetString()!,
+                item.GetProperty("nome").GetString()!,
+                item.GetProperty("descricao").GetString()!,
+                item.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToList()))
+            .ToList();
+
+    private static readonly Dictionary<string, int> Posicao = Todas.Select((permissao, indice) => (permissao, indice)).ToDictionary(par => par.permissao, par => par.indice);
+
+    private static readonly Dictionary<string, AcaoDoCatalogo> Indice = MontarIndice();
+
+    private static readonly Dictionary<string, string> Renomeadas =
+        Documento.RootElement.GetProperty("renamed").EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!);
+
+    public static bool Existe(string permissao) => Posicao.ContainsKey(permissao);
+
+    public static AcaoDoCatalogo? Acao(string permissao) => Indice.GetValueOrDefault(permissao);
+
+    public static string Normalizar(string permissao) => Renomeadas.GetValueOrDefault(permissao, permissao);
+
+    public static IReadOnlyList<string> Ordenar(IEnumerable<string> permissoes) =>
+        permissoes.Distinct().OrderBy(permissao => Posicao.GetValueOrDefault(permissao, int.MaxValue)).ToList();
+
+    public static IReadOnlyList<string> Sanitizar(IEnumerable<string?>? permissoes) =>
+        permissoes is null
+            ? []
+            : Ordenar(permissoes.Where(item => item is not null).Select(item => Normalizar(item!.Trim())).Where(Existe));
+
+    public static IReadOnlyList<string> Sanitizar(JsonElement? lista) =>
+        lista is { ValueKind: JsonValueKind.Array } valor
+            ? Sanitizar(valor.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()))
+            : [];
+
+    public static IReadOnlyList<string> ComDependencias(IEnumerable<string> permissoes)
     {
-        ["tickets"] = new("Conversas", new Dictionary<string, string>
+        var resultado = new HashSet<string>();
+        void Incluir(string permissao)
         {
-            ["tickets:access"] = "Acesso ao módulo",
-            ["tickets:view"] = "Visualizar",
-            ["tickets:create"] = "Criar",
-            ["tickets:edit"] = "Editar",
-            ["tickets:delete"] = "Excluir",
-            ["tickets:transfer"] = "Transferir",
-            ["tickets:export"] = "Exportar",
-            ["tickets:viewAll"] = "Ver todas as conversas"
-        }),
-        ["contacts"] = new("Contatos", new Dictionary<string, string>
-        {
-            ["contacts:access"] = "Acesso ao módulo",
-            ["contacts:view"] = "Visualizar",
-            ["contacts:create"] = "Criar",
-            ["contacts:edit"] = "Editar",
-            ["contacts:delete"] = "Excluir",
-            ["contacts:import"] = "Importar contatos"
-        }),
-        ["clients"] = new("Clientes", new Dictionary<string, string>
-        {
-            ["clients:access"] = "Acesso ao módulo",
-            ["clients:view"] = "Visualizar",
-            ["clients:create"] = "Criar",
-            ["clients:edit"] = "Editar",
-            ["clients:delete"] = "Excluir"
-        }),
-        ["crm"] = new("CRM (Quadros)", new Dictionary<string, string>
-        {
-            ["crm:access"] = "Acesso ao módulo",
-            ["crm:view"] = "Visualizar quadros",
-            ["crm:create"] = "Criar negócio",
-            ["crm:edit"] = "Editar negócio",
-            ["crm:move"] = "Mover negócio entre colunas",
-            ["crm:delete"] = "Excluir negócio",
-            ["crm:manageStages"] = "Configurar colunas do quadro",
-            ["crm:manageBoards"] = "Criar e ordenar quadros",
-            ["crm:viewAll"] = "Ver negócios de todos os responsáveis"
-        }),
-        ["tags"] = new("Etiquetas", new Dictionary<string, string>
-        {
-            ["tags:access"] = "Acesso ao módulo",
-            ["tags:view"] = "Visualizar",
-            ["tags:create"] = "Criar",
-            ["tags:edit"] = "Editar",
-            ["tags:delete"] = "Excluir",
-            ["tags:assign"] = "Aplicar etiqueta em conversas"
-        }),
-        ["quickAnswers"] = new("Respostas Rápidas", new Dictionary<string, string>
-        {
-            ["quickAnswers:access"] = "Acesso ao módulo",
-            ["quickAnswers:view"] = "Visualizar",
-            ["quickAnswers:create"] = "Criar",
-            ["quickAnswers:edit"] = "Editar",
-            ["quickAnswers:delete"] = "Excluir"
-        }),
-        ["products"] = new("Produtos", new Dictionary<string, string>
-        {
-            ["products:access"] = "Acesso ao módulo",
-            ["products:manage"] = "Cadastrar e editar produtos"
-        }),
-        ["stickers"] = new("Figurinhas", new Dictionary<string, string>
-        {
-            ["stickers:access"] = "Acesso ao módulo",
-            ["stickers:view"] = "Visualizar",
-            ["stickers:create"] = "Adicionar",
-            ["stickers:delete"] = "Excluir",
-            ["stickers:send"] = "Enviar em conversas"
-        }),
-        ["queues"] = new("Filas", new Dictionary<string, string>
-        {
-            ["queues:access"] = "Acesso ao módulo",
-            ["queues:view"] = "Visualizar",
-            ["queues:create"] = "Criar",
-            ["queues:edit"] = "Editar",
-            ["queues:delete"] = "Excluir"
-        }),
-        ["users"] = new("Usuários", new Dictionary<string, string>
-        {
-            ["users:access"] = "Acesso ao módulo",
-            ["users:view"] = "Visualizar",
-            ["users:create"] = "Criar",
-            ["users:edit"] = "Editar",
-            ["users:delete"] = "Excluir"
-        }),
-        ["connections"] = new("Conexões", new Dictionary<string, string>
-        {
-            ["connections:access"] = "Acesso ao módulo",
-            ["connections:view"] = "Visualizar",
-            ["connections:create"] = "Criar",
-            ["connections:edit"] = "Editar",
-            ["connections:delete"] = "Excluir",
-            ["connections:session"] = "Ligar, religar e desconectar o número"
-        }),
-        ["dashboard"] = new("Dashboard", new Dictionary<string, string>
-        {
-            ["dashboard:access"] = "Acesso ao módulo",
-            ["dashboard:view"] = "Visualizar métricas"
-        }),
-        ["settings"] = new("Configurações", new Dictionary<string, string>
-        {
-            ["settings:access"] = "Acesso ao módulo",
-            ["settings:view"] = "Visualizar",
-            ["settings:edit"] = "Editar"
-        }),
-        ["permissionGroups"] = new("Grupos de Permissão", new Dictionary<string, string>
-        {
-            ["permissionGroups:access"] = "Acesso ao módulo",
-            ["permissionGroups:view"] = "Visualizar",
-            ["permissionGroups:create"] = "Criar",
-            ["permissionGroups:edit"] = "Editar",
-            ["permissionGroups:delete"] = "Excluir"
-        }),
-        ["vehicles"] = new("Veículos", new Dictionary<string, string>
-        {
-            ["vehicles:view"] = "Ver o estoque",
-            ["vehicles:manage"] = "Cadastrar e editar veículos",
-            ["vehicles:interest"] = "Registrar interesse do cliente"
-        })
-    };
+            if (!Existe(permissao) || !resultado.Add(permissao))
+            {
+                return;
+            }
+            foreach (var dependencia in Indice[permissao].Requer)
+            {
+                Incluir(dependencia);
+            }
+        }
 
-    public static readonly IReadOnlyList<string> Todas = Modulos.Values.SelectMany(modulo => modulo.Permissoes.Keys).ToList();
+        foreach (var permissao in permissoes)
+        {
+            Incluir(Normalizar(permissao));
+        }
+        return Ordenar(resultado);
+    }
 
-    private static readonly HashSet<string> Conjunto = [.. Todas];
+    public static IReadOnlyList<string> SemDependentes(IEnumerable<string> permissoes, string removida)
+    {
+        var restantes = new HashSet<string>(permissoes.Where(permissao => permissao != removida));
+        var mudou = true;
+        while (mudou)
+        {
+            mudou = false;
+            foreach (var permissao in restantes.ToList())
+            {
+                if (Indice.TryGetValue(permissao, out var acao) && acao.Requer.Any(dependencia => !restantes.Contains(dependencia)))
+                {
+                    restantes.Remove(permissao);
+                    mudou = true;
+                }
+            }
+        }
+        return Ordenar(restantes);
+    }
 
-    public static bool Existe(string permissao) => Conjunto.Contains(permissao);
+    private static JsonDocument Carregar()
+    {
+        using var fluxo = typeof(CatalogoDePermissoes).Assembly.GetManifestResourceStream(Recurso)
+            ?? throw new InvalidOperationException($"Recurso {Recurso} não encontrado.");
+        return JsonDocument.Parse(fluxo);
+    }
+
+    private static Dictionary<string, AcaoDoCatalogo> MontarIndice()
+    {
+        var indice = new Dictionary<string, AcaoDoCatalogo>();
+        foreach (var modulo in Modulos.EnumerateObject())
+        {
+            foreach (var acao in modulo.Value.GetProperty("acoes").EnumerateObject())
+            {
+                var requer = acao.Value.TryGetProperty("requer", out var lista)
+                    ? lista.EnumerateArray().Select(item => item.GetString()!).ToList()
+                    : [];
+                indice[$"{modulo.Name}:{acao.Name}"] = new AcaoDoCatalogo(modulo.Name, acao.Name, acao.Value.GetProperty("nivel").GetString()!, requer);
+            }
+        }
+        return indice;
+    }
 }

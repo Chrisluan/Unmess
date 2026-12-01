@@ -119,13 +119,18 @@ public sealed class EmpresaService(
         db.Empresas.Add(empresa);
         await db.SaveChangesAsync(cancellationToken);
 
+        var cargoDeAdministrador = Permissoes.AcessoService.NovoAdministrador(empresa.Id);
+        db.Cargos.Add(cargoDeAdministrador);
+        await db.SaveChangesAsync(cancellationToken);
+
         var administrador = new Usuario
         {
             Nome = dados.NomeDoAdministrador!,
             Email = dados.EmailDoAdministrador!,
             HashDaSenha = passwordHasher.Hash(dados.SenhaDoAdministrador!),
-            Perfil = PerfilConversor.Admin,
-            EmpresaId = empresa.Id
+            Perfil = PerfilConversor.Membro,
+            EmpresaId = empresa.Id,
+            CargoId = cargoDeAdministrador.Id
         };
         db.Usuarios.Add(administrador);
         CriarQuadrosPadrao(empresa.Id);

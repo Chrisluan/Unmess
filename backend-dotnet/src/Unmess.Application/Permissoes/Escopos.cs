@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
 using Unmess.Domain.Usuarios;
@@ -31,6 +32,7 @@ public sealed record EscopoResolvido(bool Irrestrito, IReadOnlyList<int> Ids, IR
     }
 
     /// <summary>Sem restrição nenhuma: não precisa entrar na consulta.</summary>
+    [JsonIgnore]
     public bool SemRestricao => Irrestrito && Negados.Count == 0;
 }
 
@@ -120,16 +122,13 @@ public sealed class ResolvedorDeEscopos(IUnmessDbContext db)
         }
 
         var usuario = await db.Usuarios.AsNoTracking()
-            .Where(item => item.Id == usuarioId)
-            .Select(item => new { item.Perfil, Escopos = item.Cargo != null ? item.Cargo.Escopos : null, Tem = item.Cargo != null, item.ExcecoesDeEscopo })
-            .FirstOrDefaultAsync(cancellationToken);
+            .Include(item => item.Cargo)
+            .FirstOrDefaultAsync(item => item.Id == usuarioId, cancellationToken);
 
         // Só o super-admin ignora escopo; usuário inexistente ou sem cargo não alcança nada.
         var resolvido = usuario is null
             ? EscopoResolvido.Nenhum
-            : string.Equals(usuario.Perfil, PerfilConversor.Super, StringComparison.OrdinalIgnoreCase)
-                ? EscopoResolvido.Total
-                : Escopos.Resolver(usuario.Tem ? usuario.Escopos : null, usuario.ExcecoesDeEscopo, chave);
+            : RegrasDeAcesso.Resolver(usuario).Escopos.GetValueOrDefault(chave) ?? EscopoResolvido.Nenhum;
 
         _cache[(usuarioId, chave)] = resolvido;
         return resolvido;

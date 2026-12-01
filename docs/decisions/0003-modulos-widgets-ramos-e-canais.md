@@ -43,8 +43,6 @@ O Node ignora conexões com `channelType` diferente de `unmess`. O .NET só reto
 
 ## Consequências e pendências
 
-- O resolvedor de permissões do .NET ainda lê `PermissionGroups`, enquanto o Node usa `Roles`. Até alinhar, quem não é admin recebe 403 nas métricas e no módulo Veículos servidos pelo .NET.
-- A empresa criada pelo .NET não ganha o cargo Administrador que o Node cria.
 - A migração completa do CRM para o .NET continua pendente. O módulo `crm` já está no catálogo e as métricas leem `Deals` direto.
 - Modelos da Meta são lidos ao vivo da Graph API, sem cache local.
 - Credenciais da API oficial ficam cifradas no SQLite do gateway e nunca voltam para o core.

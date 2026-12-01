@@ -91,6 +91,10 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
         {
             Table(entity, "Roles");
             entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Slug).HasColumnName("slug");
+            entity.Property(item => item.Descricao).HasColumnName("description");
+            entity.Property(item => item.Permissoes).HasColumnName("permissions");
+            entity.Property(item => item.Sistema).HasColumnName("isSystem");
             entity.Property(item => item.Escopos).HasColumnName("scopes");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
@@ -143,6 +147,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.PermissoesPersonalizadas).HasColumnName("customPermissions");
             entity.Property(item => item.CargoId).HasColumnName("roleId");
             entity.Property(item => item.ExcecoesDeEscopo).HasColumnName("scopeExceptions");
+            entity.Property(item => item.ExcecoesDeAcesso).HasColumnName("accessExceptions");
             entity.HasOne(item => item.Cargo).WithMany().HasForeignKey(item => item.CargoId).OnDelete(DeleteBehavior.SetNull);
             entity.Property(item => item.Online).HasColumnName("online");
             entity.Property(item => item.MaximoDeTicketsSimultaneos).HasColumnName("maxSimultaneousTickets");
