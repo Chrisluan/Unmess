@@ -56,6 +56,9 @@ public interface IUnmessDbContext
     DbSet<CondicaoDePagamento> CondicoesDePagamento { get; }
     DbSet<Sequencia> Sequencias { get; }
     DbSet<ContaFinanceira> ContasFinanceiras { get; }
+    DbSet<ContaAReceber> ContasAReceber { get; }
+    DbSet<LancamentoFinanceiro> LancamentosFinanceiros { get; }
+    DbSet<Unmess.Domain.Produtos.Acabamento> Acabamentos { get; }
     DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca { get; }
     DbSet<Insumo> Insumos { get; }
     DbSet<ComposicaoDoProduto> ComposicoesDeProduto { get; }

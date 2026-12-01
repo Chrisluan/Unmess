@@ -1,5 +1,6 @@
 using Unmess.Api.Authentication;
 using System.Text.Json.Nodes;
+using Unmess.Application.Common;
 using Unmess.Application.Crm;
 
 namespace Unmess.Api.Endpoints;
@@ -75,6 +76,50 @@ public static class CrmEndpoints
                 return Results.Ok(new { message = "Deal deleted" });
             })
             .RequireCompanyPermission("crm:delete").NoEscopoDoQuadro();
+
+        negocios.MapGet("/{dealId:int}/items", async (int dealId, ItensDoNegocioService servico, CancellationToken ct) => Results.Ok(await servico.ListarAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:view").NoEscopoDoQuadro();
+        negocios.MapPut("/{dealId:int}/items", async (int dealId, JsonObject? corpo, ItensDoNegocioService servico, CancellationToken ct) =>
+                Results.Ok(await servico.SincronizarAsync(dealId, corpo ?? [], ct)))
+            .RequireCompanyPermission("crm:editItems").NoEscopoDoQuadro();
+
+        negocios.MapPost("/{dealId:int}/activities", async (int dealId, JsonObject? corpo, AtividadeService servico, CancellationToken ct) =>
+                Results.Ok(await servico.CriarAsync(dealId, corpo ?? [], ct)))
+            .RequireCompanyPermission("crm:edit").NoEscopoDoQuadro();
+        var atividades = endpoints.MapGroup("/deal-activities").RequireAuthorization();
+        atividades.MapPut("/{activityId:int}", async (int activityId, JsonObject? corpo, AtividadeService servico, CancellationToken ct) =>
+                Results.Ok(await servico.AtualizarAsync(activityId, corpo ?? [], ct)))
+            .RequireCompanyPermission("crm:edit");
+        atividades.MapDelete("/{activityId:int}", async (int activityId, AtividadeService servico, CancellationToken ct) =>
+            {
+                await servico.RemoverAsync(activityId, ct);
+                return Results.Ok(new { message = "Deal activity deleted" });
+            })
+            .RequireCompanyPermission("crm:edit");
+
+        negocios.MapGet("/{dealId:int}/attachments", async (int dealId, AnexoService servico, CancellationToken ct) => Results.Ok(await servico.ListarAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:view").NoEscopoDoQuadro();
+        negocios.MapPost("/{dealId:int}/attachments", async (int dealId, HttpRequest requisicao, AnexoService servico, CancellationToken ct) =>
+            {
+                var formulario = requisicao.HasFormContentType ? await requisicao.ReadFormAsync(ct) : null;
+                var enviados = formulario?.Files.GetFiles("files").Select(arquivo => new ArquivoEnviado(arquivo.FileName, arquivo.ContentType, arquivo.Length, arquivo.OpenReadStream)).ToList() ?? [];
+                return Results.Json(await servico.EnviarAsync(dealId, enviados, ct), statusCode: StatusCodes.Status201Created);
+            })
+            .RequireCompanyPermission("crm:manageAttachments").NoEscopoDoQuadro().DisableAntiforgery();
+        negocios.MapGet("/{dealId:int}/midias-da-conversa", async (int dealId, AnexoService servico, CancellationToken ct) => Results.Ok(await servico.MidiasDaConversaAsync(dealId, ct)))
+            .RequireCompanyPermission("crm:view").NoEscopoDoQuadro();
+        negocios.MapPost("/{dealId:int}/attachments/da-conversa", async (int dealId, JsonObject? corpo, AnexoService servico, CancellationToken ct) =>
+                Results.Json(await servico.ImportarAsync(dealId, corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("crm:manageAttachments").NoEscopoDoQuadro();
+        negocios.MapPut("/{dealId:int}/attachments/{attachmentId:int}/capa", async (int dealId, int attachmentId, AnexoService servico, CancellationToken ct) =>
+                Results.Ok(await servico.DefinirCapaAsync(dealId, attachmentId, ct)))
+            .RequireCompanyPermission("crm:manageAttachments").NoEscopoDoQuadro();
+        negocios.MapDelete("/{dealId:int}/attachments/{attachmentId:int}", async (int dealId, int attachmentId, AnexoService servico, CancellationToken ct) =>
+            {
+                await servico.RemoverAsync(dealId, attachmentId, ct);
+                return Results.Ok(new { message = "Attachment deleted" });
+            })
+            .RequireCompanyPermission("crm:manageAttachments").NoEscopoDoQuadro();
 
         var crm = endpoints.MapGroup("/").RequireAuthorization();
         crm.MapGet("/motivos-de-perda", () => Results.Ok(new { motivos = NegocioService.MotivosDePerda.Select(item => new { id = item.Id, label = item.Rotulo }) }))

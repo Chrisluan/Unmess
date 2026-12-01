@@ -42,7 +42,8 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | dashboard | `GET /dashboard/metrics` | ⏳ |
 | crm: quadros e etapas | `/boards` e `/pipeline-stages` (10 rotas) | ✅ (quadros padrão, funil único, destinos de etapa e as regras de consistência) |
 | crm: negócios | `/deals` (lista, `buscar`, `indicadores`, `summary`, detalhe, criar, editar, mover, vincular ticket, excluir), `/tickets/:id/deals`, `motivos-de-perda`, `tipos-de-tarefa`, `condicoes-de-pagamento` | ✅ (escopo de quadro e responsável em toda rota com `:dealId`, sigilo de valores e custos, numeração de orçamento e pedido na mesma tabela `Sequences`, avanço entre quadros e geração de pedido) |
-| crm: itens, atividades, anexos, pedidos, documentos e trilha | 21 rotas | ⏳ |
+| crm: itens, atividades e anexos | `GET/PUT /deals/:id/items`, `POST /deals/:id/activities`, `PUT/DELETE /deal-activities/:id`, anexos (listar, enviar, mídias da conversa, importar da conversa, capa, apagar) | ✅ (precificação pelo catálogo com `crm:overridePrice`, acabamentos, itens do pedido no card de produção com `crm:editOrder` e trava pelo valor já recebido) |
+| crm: pedidos, documentos e trilha | `POST /deals/:id/pedido`, `/orders/*`, proposta, ordem de serviço e de produção, `/comercial/trilha` | ⏳ |
 
 ## Fora das rotas
 

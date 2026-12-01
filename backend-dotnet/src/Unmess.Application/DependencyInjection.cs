@@ -36,6 +36,9 @@ public static class DependencyInjection
         services.AddScoped<AcessoService>();
         services.AddScoped<Crm.QuadroService>();
         services.AddScoped<Crm.NegocioService>();
+        services.AddScoped<Crm.ItensDoNegocioService>();
+        services.AddScoped<Crm.AtividadeService>();
+        services.AddScoped<Crm.AnexoService>();
         services.AddScoped<Consistencia.MotorDeConsistencia>();
         services.AddScoped<EmpresaService>();
         services.AddScoped<LeitorDeConfiguracoes>();
