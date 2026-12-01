@@ -65,6 +65,9 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public DbSet<ContaFinanceira> ContasFinanceiras => Set<ContaFinanceira>();
     public DbSet<ContaAReceber> ContasAReceber => Set<ContaAReceber>();
     public DbSet<LancamentoFinanceiro> LancamentosFinanceiros => Set<LancamentoFinanceiro>();
+    public DbSet<ContaAPagar> ContasAPagar => Set<ContaAPagar>();
+    public DbSet<CategoriaFinanceira> CategoriasFinanceiras => Set<CategoriaFinanceira>();
+    public DbSet<Fornecedor> Fornecedores => Set<Fornecedor>();
     public DbSet<Acabamento> Acabamentos => Set<Acabamento>();
     public DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca => Set<IntegracaoDeCobranca>();
     public DbSet<Insumo> Insumos => Set<Insumo>();
@@ -584,6 +587,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             Table(entity, "FinancialAccounts");
             entity.Property(item => item.Nome).HasColumnName("name");
             entity.Property(item => item.Tipo).HasColumnName("kind");
+            entity.Property(item => item.SaldoInicial).HasColumnName("openingBalance").HasPrecision(15, 2);
             entity.Property(item => item.Ativa).HasColumnName("active");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
@@ -595,21 +599,87 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Parcela).HasColumnName("installment");
             entity.Property(item => item.Parcelas).HasColumnName("installments");
             entity.Property(item => item.Vencimento).HasColumnName("dueDate");
-            entity.Property(item => item.Valor).HasColumnName("amount");
+            entity.Property(item => item.Valor).HasColumnName("amount").HasPrecision(15, 2);
             entity.Property(item => item.CanceladaEm).HasColumnName("canceledAt");
             entity.Property(item => item.MotivoDoCancelamento).HasColumnName("canceledReason");
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
             entity.Property(item => item.NegocioId).HasColumnName("dealId");
             entity.Property(item => item.PedidoId).HasColumnName("orderId");
             entity.Property(item => item.ClienteId).HasColumnName("customerId");
+            entity.Property(item => item.CondicaoDePagamentoId).HasColumnName("paymentTermId");
+            entity.Property(item => item.CategoriaId).HasColumnName("categoryId");
+            entity.Property(item => item.GatewayProvedor).HasColumnName("gatewayProvider");
+            entity.Property(item => item.GatewayAmbiente).HasColumnName("gatewayEnvironment");
+            entity.Property(item => item.GatewayCobrancaId).HasColumnName("gatewayChargeId");
+            entity.Property(item => item.GatewaySituacao).HasColumnName("gatewayStatus");
+            entity.Property(item => item.GatewayFormaDeCobranca).HasColumnName("gatewayBillingType");
+            entity.Property(item => item.GatewayValor).HasColumnName("gatewayAmount").HasPrecision(15, 2);
+            entity.Property(item => item.GatewayVencimento).HasColumnName("gatewayDueDate");
+            entity.Property(item => item.BoletoUrl).HasColumnName("boletoUrl");
+            entity.Property(item => item.FaturaUrl).HasColumnName("invoiceUrl");
+            entity.Property(item => item.LinhaDigitavel).HasColumnName("linhaDigitavel");
+            entity.Property(item => item.PixCopiaECola).HasColumnName("pixCopiaECola");
+            entity.Property(item => item.PixQrCode).HasColumnName("pixQrCode");
+            entity.Property(item => item.EmitidaEm).HasColumnName("emittedAt");
+            entity.Property(item => item.GatewayConferidaEm).HasColumnName("gatewayCheckedAt");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.HasMany(item => item.Lancamentos).WithOne().HasForeignKey(item => item.ContaAReceberId);
+        });
+
+        modelBuilder.Entity<ContaAPagar>(entity =>
+        {
+            Table(entity, "Payables");
+            entity.Property(item => item.Descricao).HasColumnName("description");
+            entity.Property(item => item.Parcela).HasColumnName("installment");
+            entity.Property(item => item.Parcelas).HasColumnName("installments");
+            entity.Property(item => item.Vencimento).HasColumnName("dueDate");
+            entity.Property(item => item.Valor).HasColumnName("amount").HasPrecision(15, 2);
+            entity.Property(item => item.Documento).HasColumnName("document");
+            entity.Property(item => item.CanceladaEm).HasColumnName("canceledAt");
+            entity.Property(item => item.MotivoDoCancelamento).HasColumnName("canceledReason");
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
+            entity.Property(item => item.FornecedorId).HasColumnName("supplierId");
+            entity.Property(item => item.CategoriaId).HasColumnName("categoryId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.HasMany(item => item.Lancamentos).WithOne().HasForeignKey(item => item.ContaAPagarId);
         });
 
         modelBuilder.Entity<LancamentoFinanceiro>(entity =>
         {
             Table(entity, "FinancialEntries");
             entity.Property(item => item.Direcao).HasColumnName("direction");
-            entity.Property(item => item.Valor).HasColumnName("amount");
+            entity.Property(item => item.Valor).HasColumnName("amount").HasPrecision(15, 2);
+            entity.Property(item => item.OcorreuEm).HasColumnName("occurredAt");
+            entity.Property(item => item.Forma).HasColumnName("method");
+            entity.Property(item => item.Descricao).HasColumnName("description");
+            entity.Property(item => item.Transferencia).HasColumnName("isTransfer");
+            entity.Property(item => item.IdExterno).HasColumnName("externalId");
+            entity.Property(item => item.ContaId).HasColumnName("accountId");
             entity.Property(item => item.ContaAReceberId).HasColumnName("receivableId");
+            entity.Property(item => item.ContaAPagarId).HasColumnName("payableId");
+            entity.Property(item => item.CategoriaId).HasColumnName("categoryId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<CategoriaFinanceira>(entity =>
+        {
+            Table(entity, "FinancialCategories");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Tipo).HasColumnName("kind");
+            entity.Property(item => item.Ativa).HasColumnName("active");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+        });
+
+        modelBuilder.Entity<Fornecedor>(entity =>
+        {
+            Table(entity, "Suppliers");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Documento).HasColumnName("document");
+            entity.Property(item => item.Telefone).HasColumnName("phone");
+            entity.Property(item => item.Email).HasColumnName("email");
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
+            entity.Property(item => item.Ativo).HasColumnName("active");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
 

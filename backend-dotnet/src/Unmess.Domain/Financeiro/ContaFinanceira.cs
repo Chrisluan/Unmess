@@ -5,7 +5,8 @@ namespace Unmess.Domain.Financeiro;
 public sealed class ContaFinanceira : Entidade
 {
     public string Nome { get; set; } = string.Empty;
-    public string Tipo { get; set; } = "bank";
+    public string Tipo { get; set; } = "cash";
+    public decimal SaldoInicial { get; set; }
     public bool Ativa { get; set; } = true;
     public int EmpresaId { get; set; }
 }

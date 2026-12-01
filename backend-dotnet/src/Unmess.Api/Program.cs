@@ -92,6 +92,7 @@ app.MapAuthEndpoints();
 app.MapUsuarioEndpoints();
 app.MapAcessoEndpoints();
 app.MapCrmEndpoints();
+app.MapFinanceiroEndpoints();
 app.MapEmpresaEndpoints();
 app.MapCadastroEndpoints();
 app.MapContatoEClienteEndpoints();
