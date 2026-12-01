@@ -69,6 +69,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca => Set<IntegracaoDeCobranca>();
     public DbSet<Insumo> Insumos => Set<Insumo>();
     public DbSet<ComposicaoDoProduto> ComposicoesDeProduto => Set<ComposicaoDoProduto>();
+    public DbSet<AcabamentoDoProduto> AcabamentosDeProduto => Set<AcabamentoDoProduto>();
     public DbSet<ModuloDaEmpresa> ModulosDaEmpresa => Set<ModuloDaEmpresa>();
     public DbSet<LayoutDeTela> Layouts => Set<LayoutDeTela>();
     public DbSet<Veiculo> Veiculos => Set<Veiculo>();
@@ -301,6 +302,9 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.ModoDePreco).HasColumnName("pricingMode");
             entity.Property(item => item.FormacaoDePreco).HasColumnName("priceMode");
             entity.Property(item => item.MedidaMinima).HasColumnName("minMeasure").HasPrecision(10, 3);
+            entity.Property(item => item.PercentualDeMarkup).HasColumnName("markupPercent").HasPrecision(7, 2);
+            entity.HasMany(item => item.Composicao).WithOne().HasForeignKey(item => item.ProdutoId);
+            entity.HasMany(item => item.Acabamentos).WithOne().HasForeignKey(item => item.ProdutoId);
             entity.Property(item => item.Categoria).HasColumnName("category");
             entity.Property(item => item.Ativo).HasColumnName("active");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
@@ -614,11 +618,11 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             Table(entity, "Finishes");
             entity.Property(item => item.Nome).HasColumnName("name");
             entity.Property(item => item.Base).HasColumnName("base");
-            entity.Property(item => item.Custo).HasColumnName("cost");
-            entity.Property(item => item.CustoMinimo).HasColumnName("minCost");
+            entity.Property(item => item.Custo).HasColumnName("cost").HasPrecision(15, 4);
+            entity.Property(item => item.CustoMinimo).HasColumnName("minCost").HasPrecision(15, 2);
             entity.Property(item => item.FormacaoDePreco).HasColumnName("priceMode");
-            entity.Property(item => item.Preco).HasColumnName("price");
-            entity.Property(item => item.PrecoMinimo).HasColumnName("minPrice");
+            entity.Property(item => item.Preco).HasColumnName("price").HasPrecision(15, 4);
+            entity.Property(item => item.PrecoMinimo).HasColumnName("minPrice").HasPrecision(15, 2);
             entity.Property(item => item.Ativo).HasColumnName("active");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
@@ -636,6 +640,9 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
         {
             Table(entity, "Supplies");
             entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Unidade).HasColumnName("unit");
+            entity.Property(item => item.Custo).HasColumnName("cost").HasPrecision(15, 4);
+            entity.Property(item => item.PercentualDePerda).HasColumnName("wastePercent").HasPrecision(5, 2);
             entity.Property(item => item.Ativo).HasColumnName("active");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
         });
@@ -645,8 +652,19 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             Table(entity, "ProductSupplies");
             entity.Property(item => item.ProdutoId).HasColumnName("productId");
             entity.Property(item => item.InsumoId).HasColumnName("supplyId");
+            entity.Property(item => item.Quantidade).HasColumnName("quantity").HasPrecision(12, 4);
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
             entity.HasOne(item => item.Insumo).WithMany().HasForeignKey(item => item.InsumoId);
+        });
+
+        modelBuilder.Entity<AcabamentoDoProduto>(entity =>
+        {
+            Table(entity, "ProductFinishes");
+            entity.Property(item => item.ProdutoId).HasColumnName("productId");
+            entity.Property(item => item.AcabamentoId).HasColumnName("finishId");
+            entity.Property(item => item.Padrao).HasColumnName("isDefault");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.HasOne(item => item.Acabamento).WithMany().HasForeignKey(item => item.AcabamentoId);
         });
 
         modelBuilder.Entity<ModuloDaEmpresa>(entity =>

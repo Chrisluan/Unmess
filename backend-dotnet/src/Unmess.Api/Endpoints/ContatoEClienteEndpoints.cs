@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Unmess.Api.Authentication;
 using Unmess.Application.Clientes;
 using Unmess.Application.Common;
@@ -14,6 +15,8 @@ public static class ContatoEClienteEndpoints
         MapContatos(endpoints);
         MapClientes(endpoints.MapGroup("/customers").RequireAuthorization());
         MapProdutos(endpoints.MapGroup("/products").RequireAuthorization());
+        MapInsumos(endpoints.MapGroup("/insumos").RequireAuthorization());
+        MapAcabamentos(endpoints.MapGroup("/acabamentos").RequireAuthorization());
         MapFigurinhas(endpoints.MapGroup("/stickers").RequireAuthorization());
         return endpoints;
     }
@@ -102,18 +105,18 @@ public static class ContatoEClienteEndpoints
     {
         grupo.MapGet("/", async (string? searchParam, string? category, string? includeInactive, ProdutoService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.ListarAsync(searchParam, category, includeInactive, cancellationToken)))
-            .RequireCompanyPermission("crm:view");
+            .RequireCompanyPermission("products:view");
 
         grupo.MapGet("/categories", async (ProdutoService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.CategoriasAsync(cancellationToken)))
-            .RequireCompanyPermission("crm:view");
+            .RequireCompanyPermission("products:view");
 
-        grupo.MapPost("/", async (DadosDoProduto dados, ProdutoService servico, CancellationToken cancellationToken) =>
-                Results.Ok(await servico.CriarAsync(dados, cancellationToken)))
+        grupo.MapPost("/", async (JsonObject? corpo, ProdutoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.CriarAsync(corpo ?? [], cancellationToken)))
             .RequireCompanyPermission("products:manage");
 
-        grupo.MapPut("/{productId:int}", async (int productId, DadosDoProduto dados, ProdutoService servico, CancellationToken cancellationToken) =>
-                Results.Ok(await servico.AtualizarAsync(productId, dados, cancellationToken)))
+        grupo.MapPut("/{productId:int}", async (int productId, JsonObject? corpo, ProdutoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.AtualizarAsync(productId, corpo ?? [], cancellationToken)))
             .RequireCompanyPermission("products:manage");
 
         grupo.MapDelete("/{productId:int}", async (int productId, ProdutoService servico, CancellationToken cancellationToken) =>
@@ -121,6 +124,46 @@ public static class ContatoEClienteEndpoints
                 await servico.DesativarAsync(productId, cancellationToken);
                 return Results.Ok(new { message = "Product deactivated" });
             })
+            .RequireCompanyPermission("products:manage");
+    }
+
+    private static IResult Responder(Gravado gravado) => Results.Json(gravado.Corpo, statusCode: gravado.Status);
+
+    private static void MapInsumos(RouteGroupBuilder grupo)
+    {
+        grupo.MapGet("/", async (string? includeInactive, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.ListarInsumosAsync(includeInactive, cancellationToken)))
+            .RequireCompanyPermission("products:viewCost");
+
+        grupo.MapPost("/", async (JsonObject? corpo, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.SalvarInsumoAsync(null, corpo ?? [], cancellationToken)))
+            .RequireCompanyPermission("products:manage");
+
+        grupo.MapPut("/{insumoId:int}", async (int insumoId, JsonObject? corpo, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.SalvarInsumoAsync(insumoId, corpo ?? [], cancellationToken)))
+            .RequireCompanyPermission("products:manage");
+
+        grupo.MapDelete("/{insumoId:int}", async (int insumoId, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.DesativarInsumoAsync(insumoId, cancellationToken)))
+            .RequireCompanyPermission("products:manage");
+    }
+
+    private static void MapAcabamentos(RouteGroupBuilder grupo)
+    {
+        grupo.MapGet("/", async (string? includeInactive, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.ListarAcabamentosAsync(includeInactive, cancellationToken)))
+            .RequireCompanyPermission("products:view");
+
+        grupo.MapPost("/", async (JsonObject? corpo, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.SalvarAcabamentoAsync(null, corpo ?? [], cancellationToken)))
+            .RequireCompanyPermission("products:manage");
+
+        grupo.MapPut("/{acabamentoId:int}", async (int acabamentoId, JsonObject? corpo, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.SalvarAcabamentoAsync(acabamentoId, corpo ?? [], cancellationToken)))
+            .RequireCompanyPermission("products:manage");
+
+        grupo.MapDelete("/{acabamentoId:int}", async (int acabamentoId, CatalogoDePrecoService servico, CancellationToken cancellationToken) =>
+                Responder(await servico.DesativarAcabamentoAsync(acabamentoId, cancellationToken)))
             .RequireCompanyPermission("products:manage");
     }
 

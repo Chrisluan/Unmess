@@ -55,8 +55,11 @@ public sealed class ConfiguracaoService(
     IUsuarioAtual usuarioAtual,
     LeitorDeConfiguracoes leitor,
     IRealtimePublisher realtime,
-    Consistencia.MotorDeConsistencia consistencia)
+    Consistencia.MotorDeConsistencia consistencia,
+    Produtos.RecalculoDePrecos recalculo)
 {
+    private static readonly string[] ChavesDePreco = ["precoModo", "precoPercentual"];
+
     public const string ChaveDoTokenDeApi = "userApiToken";
 
     private static readonly IReadOnlyList<(string Chave, string Padrao)> ConfiguracoesDeAtendimento =
@@ -91,7 +94,12 @@ public sealed class ConfiguracaoService(
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         var valor = CatalogoDeConfiguracoes.Normalizar(chave, dados.Valor);
         var configuracao = await consistencia.ComConsistenciaAsync(empresaId, Consistencia.Gatilhos.Configuracao,
-            () => GravarAsync(empresaId, chave, valor, cancellationToken), cancellationToken);
+            async () =>
+            {
+                var gravada = await GravarAsync(empresaId, chave, valor, cancellationToken);
+                if (ChavesDePreco.Contains(chave)) await recalculo.RecalcularAsync(empresaId, null, true, cancellationToken);
+                return gravada;
+            }, cancellationToken);
         var resposta = ConfiguracaoResposta.De(configuracao);
         await realtime.ToCompanyAsync(empresaId, "settings", new { action = "update", setting = resposta }, cancellationToken);
         return resposta;

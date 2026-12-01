@@ -13,7 +13,10 @@ public sealed class Produto : Entidade
     public string ModoDePreco { get; set; } = "unit";
     public string FormacaoDePreco { get; set; } = "manual";
     public decimal MedidaMinima { get; set; }
+    public decimal? PercentualDeMarkup { get; set; }
     public string? Categoria { get; set; }
     public bool Ativo { get; set; } = true;
     public int EmpresaId { get; set; }
+    public List<ComposicaoDoProduto> Composicao { get; set; } = [];
+    public List<AcabamentoDoProduto> Acabamentos { get; set; } = [];
 }

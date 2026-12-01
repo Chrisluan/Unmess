@@ -62,6 +62,7 @@ public interface IUnmessDbContext
     DbSet<IntegracaoDeCobranca> IntegracoesDeCobranca { get; }
     DbSet<Insumo> Insumos { get; }
     DbSet<ComposicaoDoProduto> ComposicoesDeProduto { get; }
+    DbSet<AcabamentoDoProduto> AcabamentosDeProduto { get; }
     DbSet<ModuloDaEmpresa> ModulosDaEmpresa { get; }
     DbSet<LayoutDeTela> Layouts { get; }
     DbSet<Veiculo> Veiculos { get; }

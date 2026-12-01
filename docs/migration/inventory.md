@@ -25,14 +25,14 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | users | `GET/POST /users`, `GET/PUT/DELETE /users/:id` | ✅ (ao excluir, tickets abertos voltam a `pending`; os eventos de ticket entram com o módulo de tickets) |
 | access | `me`, `catalog`, CRUD de `roles`, `GET/PUT users/:id` | ✅ (respostas idênticas às do Node; `/permission-groups` removido como no Node) |
 | companies | CRUD (super), `GET/PUT /company/branding` e `GET/PUT /company/dados` | ✅ (empresa nova nasce com o cargo Administrador e os 4 motivos de encerramento padrão) |
-| settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key`, `POST /settings/userApiToken/gerar`, `GET /configuracao/saude` | ✅ (catálogo de configurações e motor de consistência com as 18 regras; recalcular preços ao mudar `precoModo`/`precoPercentual` entra com a fase de produtos) |
+| settings | `GET /settings`, `GET /settings/attendance`, `PUT /settings/:key`, `POST /settings/userApiToken/gerar`, `GET /configuracao/saude` | ✅ (catálogo de configurações e motor de consistência com as 18 regras; mudar `precoModo`/`precoPercentual` refaz os preços calculados na mesma transação) |
 | queues | CRUD `/queue` | ✅ |
 | tags | CRUD `/tags` e `PUT /tickets/:id/tags` | ✅ |
 | quick-answers | CRUD `/quick-answers` | ✅ |
 | ticket-statuses | CRUD `/ticket-statuses` | ✅ |
 | business-hours / holidays | 5 rotas | ✅ (validação de horas e consistência) |
 | stickers | 5 rotas | ✅ |
-| products | 5 rotas | ✅ |
+| products | 5 rotas de produto, `GET/POST/PUT/DELETE /insumos`, `GET/POST/PUT/DELETE /acabamentos` | ✅ (composição por insumos, acabamentos oferecidos, preço calculado por markup ou lucro com percentual próprio, custo escondido sem `products:viewCost`, regras de consistência de produto e insumo) |
 | customers | 6 rotas | ✅ (um contato só pode ter um cliente: 409 com `detalhes.customerId`) |
 | contacts | 9 rotas, incluindo importação | ✅ (validação de número, foto e importação via gateway) |
 | tickets | 7 rotas + regras de abas | ✅ (acesso por conexão e fila, lista restrita às filas sem `tickets:viewAll`, transferir exige `tickets:transfer`, recado vira nota interna, `destinos-de-transferencia`) |

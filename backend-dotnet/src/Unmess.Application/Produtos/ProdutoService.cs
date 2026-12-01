@@ -1,62 +1,35 @@
-using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
+using Unmess.Application.Consistencia;
+using Unmess.Application.Crm;
+using Unmess.Application.Permissoes;
 using Unmess.Application.Usuarios;
 using Unmess.Domain.Produtos;
+using static Unmess.Application.Produtos.CorpoDoCatalogo;
 
 namespace Unmess.Application.Produtos;
 
-public sealed record ProdutoResposta(
-    [property: JsonPropertyName("id")] int Id,
-    [property: JsonPropertyName("name")] string Nome,
-    [property: JsonPropertyName("code")] string? Codigo,
-    [property: JsonPropertyName("description")] string? Descricao,
-    [property: JsonPropertyName("unit")] string Unidade,
-    [property: JsonPropertyName("price")] decimal Preco,
-    [property: JsonPropertyName("cost")] decimal Custo,
-    [property: JsonPropertyName("pricingMode")] string ModoDePreco,
-    [property: JsonPropertyName("minMeasure")] decimal MedidaMinima,
-    [property: JsonPropertyName("category")] string? Categoria,
-    [property: JsonPropertyName("active")] bool Ativo,
-    [property: JsonPropertyName("createdAt")] DateTimeOffset CriadoEm,
-    [property: JsonPropertyName("updatedAt")] DateTimeOffset AtualizadoEm,
-    [property: JsonPropertyName("companyId")] int EmpresaId)
-{
-    public static ProdutoResposta De(Produto produto) => new(
-        produto.Id, produto.Nome, produto.Codigo, produto.Descricao, produto.Unidade, produto.Preco, produto.Custo,
-        produto.ModoDePreco, produto.MedidaMinima, produto.Categoria, produto.Ativo, produto.CriadoEm, produto.AtualizadoEm, produto.EmpresaId);
-}
-
-public sealed record DadosDoProduto
-{
-    [JsonPropertyName("name")] public string? Nome { get; init; }
-    [JsonPropertyName("code")] public string? Codigo { get; init; }
-    [JsonPropertyName("description")] public string? Descricao { get; init; }
-    [JsonPropertyName("unit")] public string? Unidade { get; init; }
-    [JsonPropertyName("price")] public decimal? Preco { get; init; }
-    [JsonPropertyName("cost")] public decimal? Custo { get; init; }
-    [JsonPropertyName("pricingMode")] public string? ModoDePreco { get; init; }
-    [JsonPropertyName("minMeasure")] public decimal? MedidaMinima { get; init; }
-    [JsonPropertyName("category")] public string? Categoria { get; init; }
-    [JsonPropertyName("active")] public bool? Ativo { get; init; }
-}
-
-public sealed class ProdutoService(IUnmessDbContext db, IUsuarioAtual usuarioAtual)
+public sealed class ProdutoService(
+    IUnmessDbContext db,
+    IUsuarioAtual usuarioAtual,
+    ResolvedorDePermissoes permissoes,
+    MotorDeConsistencia consistencia,
+    RecalculoDePrecos recalculo)
 {
     public const string ErroNaoEncontrado = "ERR_NO_PRODUCT_FOUND";
+    public const string ErroInsumoInvalido = "ERR_INSUMO_INVALIDO";
+    public const string ErroAcabamentoInvalido = "ERR_ACABAMENTO_INVALIDO";
 
-    public async Task<object> ListarAsync(string? busca, string? categoria, string? incluirInativos, CancellationToken cancellationToken)
+    private static readonly string[] Campos =
+        ["name", "code", "description", "unit", "price", "cost", "pricingMode", "minMeasure", "category", "active", "priceMode", "markupPercent"];
+
+    public async Task<JsonNode?> ListarAsync(string? busca, string? categoria, string? incluirInativos, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var consulta = db.Produtos.AsNoTracking().Where(produto => produto.EmpresaId == empresaId);
-        if (incluirInativos != "true")
-        {
-            consulta = consulta.Where(produto => produto.Ativo);
-        }
-        if (!string.IsNullOrEmpty(categoria))
-        {
-            consulta = consulta.Where(produto => produto.Categoria == categoria);
-        }
+        var consulta = Completo().Where(produto => produto.EmpresaId == empresaId);
+        if (incluirInativos != "true") consulta = consulta.Where(produto => produto.Ativo);
+        if (!string.IsNullOrEmpty(categoria)) consulta = consulta.Where(produto => produto.Categoria == categoria);
 
         var termo = busca?.Trim();
         if (!string.IsNullOrEmpty(termo))
@@ -66,7 +39,7 @@ public sealed class ProdutoService(IUnmessDbContext db, IUsuarioAtual usuarioAtu
         }
 
         var produtos = await consulta.OrderBy(produto => produto.Nome).Take(string.IsNullOrEmpty(termo) ? 300 : 30).ToListAsync(cancellationToken);
-        return new { products = produtos.Select(ProdutoResposta.De).ToList() };
+        return await SemCustoParaQuemNaoPodeAsync(new JsonObject { ["products"] = new JsonArray(produtos.Select(produto => (JsonNode?)Json(produto)).ToArray()) }, cancellationToken);
     }
 
     public async Task<object> CategoriasAsync(CancellationToken cancellationToken)
@@ -81,60 +54,186 @@ public sealed class ProdutoService(IUnmessDbContext db, IUsuarioAtual usuarioAtu
         return new { categories = categorias };
     }
 
-    public async Task<ProdutoResposta> CriarAsync(DadosDoProduto dados, CancellationToken cancellationToken)
+    public async Task<JsonNode?> CriarAsync(JsonObject corpo, CancellationToken cancellationToken)
     {
+        Validar(corpo);
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var produto = new Produto { EmpresaId = empresaId };
-        Aplicar(produto, dados);
-        Validar(produto);
-        db.Produtos.Add(produto);
-        await db.SaveChangesAsync(cancellationToken);
-        return ProdutoResposta.De(produto);
+        var produto = await SalvarAsync(empresaId, corpo, null, cancellationToken);
+        return await ResponderAsync(produto.Id, cancellationToken);
     }
 
-    public async Task<ProdutoResposta> AtualizarAsync(int id, DadosDoProduto dados, CancellationToken cancellationToken)
+    public async Task<JsonNode?> AtualizarAsync(int id, JsonObject corpo, CancellationToken cancellationToken)
     {
-        var produto = await BuscarAsync(id, cancellationToken);
-        Aplicar(produto, dados);
-        Validar(produto);
-        await db.SaveChangesAsync(cancellationToken);
-        return ProdutoResposta.De(produto);
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        var produto = await BuscarAsync(id, empresaId, cancellationToken);
+        Validar(Juntar(Json(produto), corpo));
+        await SalvarAsync(empresaId, corpo, produto, cancellationToken);
+        return await ResponderAsync(produto.Id, cancellationToken);
     }
 
     public async Task DesativarAsync(int id, CancellationToken cancellationToken)
     {
-        var produto = await BuscarAsync(id, cancellationToken);
-        produto.Ativo = false;
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<Produto> BuscarAsync(int id, CancellationToken cancellationToken)
-    {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        return await db.Produtos.FirstOrDefaultAsync(produto => produto.Id == id && produto.EmpresaId == empresaId, cancellationToken)
-               ?? throw AppException.NotFound(ErroNaoEncontrado);
+        var produto = await BuscarAsync(id, empresaId, cancellationToken);
+        await consistencia.ComConsistenciaAsync(empresaId, Gatilhos.Produto, async () =>
+        {
+            produto.Ativo = false;
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
     }
 
-    private static void Aplicar(Produto produto, DadosDoProduto dados)
+    public static JsonObject Json(Produto p) => new()
     {
-        if (dados.Nome is not null) produto.Nome = dados.Nome;
-        if (dados.Codigo is not null) produto.Codigo = dados.Codigo;
-        if (dados.Descricao is not null) produto.Descricao = dados.Descricao;
-        if (dados.Unidade is not null) produto.Unidade = dados.Unidade;
-        if (dados.Preco is not null) produto.Preco = dados.Preco.Value;
-        if (dados.Custo is not null) produto.Custo = dados.Custo.Value;
-        if (dados.ModoDePreco is not null) produto.ModoDePreco = dados.ModoDePreco;
-        if (dados.MedidaMinima is not null) produto.MedidaMinima = dados.MedidaMinima.Value;
-        if (dados.Categoria is not null) produto.Categoria = dados.Categoria;
-        if (dados.Ativo is not null) produto.Ativo = dados.Ativo.Value;
+        ["id"] = p.Id,
+        ["name"] = p.Nome,
+        ["code"] = p.Codigo,
+        ["description"] = p.Descricao,
+        ["unit"] = p.Unidade,
+        ["price"] = Valor(p.Preco),
+        ["cost"] = Valor(p.Custo),
+        ["pricingMode"] = p.ModoDePreco,
+        ["minMeasure"] = Valor(p.MedidaMinima),
+        ["category"] = p.Categoria,
+        ["active"] = p.Ativo,
+        ["priceMode"] = p.FormacaoDePreco,
+        ["markupPercent"] = Valor(p.PercentualDeMarkup),
+        ["createdAt"] = SerializadorDoCrm.Data(p.CriadoEm),
+        ["updatedAt"] = SerializadorDoCrm.Data(p.AtualizadoEm),
+        ["companyId"] = p.EmpresaId,
+        ["composicao"] = new JsonArray(p.Composicao.OrderBy(linha => linha.Id).Select(linha => (JsonNode?)new JsonObject
+        {
+            ["id"] = linha.Id,
+            ["supplyId"] = linha.InsumoId,
+            ["quantity"] = Valor(linha.Quantidade),
+            ["supply"] = linha.Insumo is not { } i ? null : new JsonObject
+            {
+                ["id"] = i.Id, ["name"] = i.Nome, ["unit"] = i.Unidade, ["cost"] = Valor(i.Custo), ["wastePercent"] = Valor(i.PercentualDePerda), ["active"] = i.Ativo
+            }
+        }).ToArray()),
+        ["acabamentos"] = new JsonArray(p.Acabamentos.OrderBy(linha => linha.Id).Select(linha => (JsonNode?)new JsonObject
+        {
+            ["id"] = linha.Id,
+            ["finishId"] = linha.AcabamentoId,
+            ["isDefault"] = linha.Padrao,
+            ["finish"] = linha.Acabamento is not { } a ? null : new JsonObject
+            {
+                ["id"] = a.Id, ["name"] = a.Nome, ["base"] = a.Base, ["price"] = Valor(a.Preco), ["minPrice"] = Valor(a.PrecoMinimo),
+                ["cost"] = Valor(a.Custo), ["minCost"] = Valor(a.CustoMinimo), ["active"] = a.Ativo
+            }
+        }).ToArray())
+    };
+
+    private IQueryable<Produto> Completo() => db.Produtos.AsNoTracking()
+        .Include(produto => produto.Composicao).ThenInclude(linha => linha.Insumo)
+        .Include(produto => produto.Acabamentos).ThenInclude(linha => linha.Acabamento);
+
+    private async Task<JsonNode?> ResponderAsync(int id, CancellationToken cancellationToken)
+    {
+        var produto = await Completo().FirstAsync(item => item.Id == id, cancellationToken);
+        return await SemCustoParaQuemNaoPodeAsync(Json(produto), cancellationToken);
     }
 
-    private static void Validar(Produto produto)
+    private async Task<JsonNode?> SemCustoParaQuemNaoPodeAsync(JsonNode corpo, CancellationToken cancellationToken)
     {
-        Validation.Required(produto.Nome, "name");
-        if (produto.Nome.Length > 255) throw new AppException("name must be at most 255 characters");
-        if (produto.Unidade.Length > 12) throw new AppException("unit must be at most 12 characters");
-        if (produto.Preco < 0) throw new AppException("price must be greater than or equal to 0");
-        if (produto.Custo < 0) throw new AppException("cost must be greater than or equal to 0");
+        var acesso = await permissoes.ResolverAsync(usuarioAtual.Exigir().Id, cancellationToken);
+        return acesso.Permissoes.Contains("products:viewCost") ? corpo : SigiloDeValores.Mascarar(corpo, SigiloDeValores.CamposDeCusto);
+    }
+
+    private async Task<Produto> BuscarAsync(int id, int empresaId, CancellationToken cancellationToken) =>
+        await db.Produtos.FirstOrDefaultAsync(produto => produto.Id == id && produto.EmpresaId == empresaId, cancellationToken)
+        ?? throw AppException.NotFound(ErroNaoEncontrado);
+
+    private static void Validar(JsonObject dados)
+    {
+        ValidarTexto(dados, "name", obrigatorio: true, minimo: 1, maximo: 255);
+        ValidarTexto(dados, "unit", maximo: 12);
+        ValidarNumero(dados, "price", minimo: 0);
+        ValidarNumero(dados, "cost", minimo: 0);
+    }
+
+    private Task<Produto> SalvarAsync(int empresaId, JsonObject corpo, Produto? existente, CancellationToken cancellationToken) =>
+        consistencia.ComConsistenciaAsync(empresaId, Gatilhos.Produto, async () =>
+        {
+            var produto = existente ?? new Produto { EmpresaId = empresaId };
+            Aplicar(produto, Escolher(corpo, Campos));
+            if (existente is null) db.Produtos.Add(produto);
+            await db.SaveChangesAsync(cancellationToken);
+            await GravarComposicaoAsync(produto, corpo, empresaId, cancellationToken);
+            await recalculo.RecalcularAsync(empresaId, [produto.Id], false, cancellationToken);
+            return produto;
+        }, cancellationToken);
+
+    private static void Aplicar(Produto produto, JsonObject dados)
+    {
+        foreach (var (campo, valor) in dados)
+        {
+            switch (campo)
+            {
+                case "name": produto.Nome = Texto(valor) ?? string.Empty; break;
+                case "code": produto.Codigo = Texto(valor); break;
+                case "description": produto.Descricao = Texto(valor); break;
+                case "unit": produto.Unidade = Texto(valor) ?? "un"; break;
+                case "price": produto.Preco = Precificacao.Gravavel(Numero(valor), 2); break;
+                case "cost": produto.Custo = Precificacao.Gravavel(Numero(valor), 2); break;
+                case "pricingMode": produto.ModoDePreco = Texto(valor) ?? "unit"; break;
+                case "minMeasure": produto.MedidaMinima = Precificacao.Gravavel(Numero(valor), 3); break;
+                case "category": produto.Categoria = Texto(valor); break;
+                case "active": produto.Ativo = Verdadeiro(valor); break;
+                case "priceMode": produto.FormacaoDePreco = Texto(valor) == "calculado" ? "calculado" : "manual"; break;
+                case "markupPercent":
+                    var n = Numero(valor);
+                    produto.PercentualDeMarkup = valor is null || Texto(valor) == "" || !double.IsFinite(n) ? null : Precificacao.Gravavel(Math.Max(0, n), 2);
+                    break;
+            }
+        }
+    }
+
+    private static double Campo(JsonNode? item, string campo) =>
+        item is JsonObject objeto && objeto.TryGetPropertyValue(campo, out var valor) ? Numero(valor) : double.NaN;
+
+    private static List<int> IdsInteiros(IEnumerable<double> ids, string erro)
+    {
+        var lista = ids.Distinct().ToList();
+        if (lista.Any(id => id != Math.Floor(id) || id > int.MaxValue)) throw new AppException(erro);
+        return lista.Select(id => (int)id).ToList();
+    }
+
+    private async Task GravarComposicaoAsync(Produto produto, JsonObject corpo, int empresaId, CancellationToken cancellationToken)
+    {
+        if (corpo["composicao"] is JsonArray composicao)
+        {
+            var linhas = composicao
+                .Select(linha => (InsumoId: Campo(linha, "supplyId"), Quantidade: Campo(linha, "quantity")))
+                .Where(linha => linha.InsumoId > 0 && double.IsFinite(linha.Quantidade) && linha.Quantidade > 0)
+                .ToList();
+            var ids = IdsInteiros(linhas.Select(linha => linha.InsumoId), ErroInsumoInvalido);
+            var validos = await db.Insumos.CountAsync(insumo => insumo.EmpresaId == empresaId && ids.Contains(insumo.Id), cancellationToken);
+            if (validos != ids.Count) throw new AppException(ErroInsumoInvalido);
+            db.ComposicoesDeProduto.RemoveRange(await db.ComposicoesDeProduto.Where(linha => linha.ProdutoId == produto.Id && linha.EmpresaId == empresaId).ToListAsync(cancellationToken));
+            db.ComposicoesDeProduto.AddRange(linhas.Select(linha => new ComposicaoDoProduto
+            {
+                ProdutoId = produto.Id, InsumoId = (int)linha.InsumoId, Quantidade = Precificacao.Gravavel(linha.Quantidade, 4), EmpresaId = empresaId
+            }));
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (corpo["acabamentos"] is JsonArray acabamentos)
+        {
+            var porId = new Dictionary<double, bool>();
+            foreach (var item in acabamentos)
+            {
+                var id = Campo(item, "finishId");
+                if (id > 0) porId[id] = item is JsonObject objeto && Verdadeiro(objeto["isDefault"]);
+            }
+            var ids = IdsInteiros(porId.Keys, ErroAcabamentoInvalido);
+            var validos = await db.Acabamentos.CountAsync(acabamento => acabamento.EmpresaId == empresaId && ids.Contains(acabamento.Id), cancellationToken);
+            if (validos != ids.Count) throw new AppException(ErroAcabamentoInvalido);
+            db.AcabamentosDeProduto.RemoveRange(await db.AcabamentosDeProduto.Where(linha => linha.ProdutoId == produto.Id && linha.EmpresaId == empresaId).ToListAsync(cancellationToken));
+            db.AcabamentosDeProduto.AddRange(porId.Select(par => new AcabamentoDoProduto
+            {
+                ProdutoId = produto.Id, AcabamentoId = (int)par.Key, Padrao = par.Value, EmpresaId = empresaId
+            }));
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 }
