@@ -13,6 +13,9 @@ using Unmess.Domain.RespostasRapidas;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
 using Unmess.Domain.Filas;
+using Unmess.Domain.Layouts;
+using Unmess.Domain.Modulos;
+using Unmess.Domain.Veiculos;
 using Unmess.Domain.Tickets;
 using Unmess.Domain.Usuarios;
 
@@ -41,6 +44,11 @@ public interface IUnmessDbContext
     DbSet<Produto> Produtos { get; }
     DbSet<Figurinha> Figurinhas { get; }
     DbSet<Mensagem> Mensagens { get; }
+    DbSet<Negocio> Negocios { get; }
+    DbSet<ModuloDaEmpresa> ModulosDaEmpresa { get; }
+    DbSet<LayoutDeTela> Layouts { get; }
+    DbSet<Veiculo> Veiculos { get; }
+    DbSet<InteresseEmVeiculo> InteressesEmVeiculos { get; }
     DatabaseFacade Database { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

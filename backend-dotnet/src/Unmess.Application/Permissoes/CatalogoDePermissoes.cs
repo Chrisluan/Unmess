@@ -119,6 +119,12 @@ public static class CatalogoDePermissoes
             ["permissionGroups:create"] = "Criar",
             ["permissionGroups:edit"] = "Editar",
             ["permissionGroups:delete"] = "Excluir"
+        }),
+        ["vehicles"] = new("Veículos", new Dictionary<string, string>
+        {
+            ["vehicles:view"] = "Ver o estoque",
+            ["vehicles:manage"] = "Cadastrar e editar veículos",
+            ["vehicles:interest"] = "Registrar interesse do cliente"
         })
     };
 

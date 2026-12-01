@@ -45,6 +45,7 @@ public sealed class MensagemService(
     IWhatsappGateway gateway,
     IFileStorage arquivos,
     IRealtimePublisher realtime,
+    Unmess.Application.Canais.JanelaDeAtendimento janela,
     ILogger<MensagemService> logger)
 {
     public const string ErroNaoEncontrada = "No message found with this ID.";
@@ -227,6 +228,7 @@ public sealed class MensagemService(
         if (mensagem.Excluida) throw new AppException("ERR_EDIT_DELETED_MESSAGE");
         if (!string.IsNullOrEmpty(mensagem.ArquivoDeMidia)) throw new AppException("ERR_EDIT_MEDIA_MESSAGE");
 
+        await janela.ExigirAsync(ticket, capacidades => capacidades.EditarMensagem, cancellationToken);
         var corpo = dados.Corpo.Trim();
         await ComandoNoWhatsappAsync(() => gateway.EditMessageAsync(Sessao(ticket), mensagem.Id, EnvioPeloWhatsapp.ChatId(ticket), corpo, cancellationToken));
         mensagem.Corpo = corpo;
@@ -239,6 +241,7 @@ public sealed class MensagemService(
     public async Task ExcluirAsync(string mensagemId, CancellationToken cancellationToken)
     {
         var (mensagem, ticket) = await CarregarComTicketAsync(mensagemId, cancellationToken);
+        await janela.ExigirAsync(ticket, capacidades => capacidades.ApagarMensagem, cancellationToken);
         await ComandoNoWhatsappAsync(() => gateway.DeleteMessageAsync(Sessao(ticket), mensagem.Id, EnvioPeloWhatsapp.ChatId(ticket), mensagem.DeMim, cancellationToken));
         mensagem.Excluida = true;
         await db.SaveChangesAsync(cancellationToken);

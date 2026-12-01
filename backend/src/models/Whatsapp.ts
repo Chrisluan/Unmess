@@ -65,6 +65,18 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   isDefault: boolean;
 
+  @Default("unmess")
+  @Column
+  channelType: string;
+
+  @AllowNull
+  @Column
+  externalId: string;
+
+  @AllowNull
+  @Column
+  businessAccountId: string;
+
   @CreatedAt
   createdAt: Date;
 

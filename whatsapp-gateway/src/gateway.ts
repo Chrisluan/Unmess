@@ -1,6 +1,8 @@
 import type { Server } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { BaileysAdapter } from "./adapters/baileysAdapter.ts";
+import { CloudApiAdapter } from "./adapters/cloudApiAdapter.ts";
+import { RoutingAdapter } from "./adapters/routingAdapter.ts";
 import { FakeAdapter } from "./adapters/fakeAdapter.ts";
 import type { WhatsappAdapter } from "./adapters/adapter.ts";
 import type { GatewayConfig } from "./config.ts";
@@ -13,12 +15,15 @@ import { SessionManager } from "./sessionManager.ts";
 import { openDatabase } from "./storage/database.ts";
 import { SecretStore } from "./storage/secretStore.ts";
 import { SessionRepository } from "./storage/sessionRepository.ts";
+import { CloudChannelRepository } from "./storage/cloudChannelRepository.ts";
 
 export interface Gateway {
   app: ReturnType<typeof createApp>;
   db: DatabaseSync;
   sessions: SessionManager;
   outbox: Outbox;
+  adapter: RoutingAdapter;
+  channels: CloudChannelRepository;
   fake?: FakeAdapter;
   start(): Promise<Server>;
   stop(): Promise<void>;
@@ -28,6 +33,7 @@ export interface GatewayOverrides {
   databaseFile?: string;
   fake?: FakeAdapter;
   fetcher?: typeof fetch;
+  graphFetcher?: typeof fetch;
 }
 
 export function createGateway(config: GatewayConfig, logger: Logger, overrides: GatewayOverrides = {}): Gateway {
@@ -44,12 +50,16 @@ export function createGateway(config: GatewayConfig, logger: Logger, overrides: 
     overrides.fetcher
   );
 
+  const secrets = new SecretStore(db, config.encryptionKey);
+  const media = new MediaStore(config.mediaDir);
   const fake = config.mode === "fake" ? (overrides.fake ?? new FakeAdapter()) : undefined;
-  const adapter: WhatsappAdapter =
-    fake ?? new BaileysAdapter(new SecretStore(db, config.encryptionKey), new MediaStore(config.mediaDir), logger, { syncFullHistory: config.syncFullHistory });
+  const unmess: WhatsappAdapter = fake ?? new BaileysAdapter(secrets, media, logger, { syncFullHistory: config.syncFullHistory });
+  const channels = new CloudChannelRepository(db, secrets);
+  const cloud = new CloudApiAdapter(channels, media, logger, { graphUrl: config.metaGraphUrl, fetcher: overrides.graphFetcher });
+  const adapter = new RoutingAdapter(unmess, cloud, channels);
 
   const sessions = new SessionManager(adapter, new SessionRepository(db), outbox, new PacedQueue(config.sendIntervalMs), logger);
-  const app = createApp({ apiToken: config.apiToken, mode: config.mode, db, sessions, outbox, logger, fake });
+  const app = createApp({ apiToken: config.apiToken, mode: config.mode, db, sessions, outbox, logger, fake, adapter, channels });
   let server: Server | undefined;
 
   return {
@@ -57,6 +67,8 @@ export function createGateway(config: GatewayConfig, logger: Logger, overrides: 
     db,
     sessions,
     outbox,
+    adapter,
+    channels,
     fake,
     async start() {
       outbox.start();

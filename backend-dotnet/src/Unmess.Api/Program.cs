@@ -95,6 +95,9 @@ app.MapEmpresaEndpoints();
 app.MapCadastroEndpoints();
 app.MapContatoEClienteEndpoints();
 app.MapAtendimentoEndpoints();
+app.MapPlataformaEndpoints();
+app.MapVeiculoEndpoints();
+app.MapCanalEndpoints();
 app.MapHub<RealtimeHub>(RealtimeHub.Path);
 
 app.Run();

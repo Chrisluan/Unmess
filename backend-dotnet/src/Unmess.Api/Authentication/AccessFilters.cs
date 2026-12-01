@@ -1,4 +1,5 @@
 using Unmess.Application.Common;
+using Unmess.Application.Modulos;
 using Unmess.Application.Permissoes;
 using Unmess.Application.Usuarios;
 using Unmess.Domain.Usuarios;
@@ -43,6 +44,13 @@ public static class AccessFilters
             {
                 throw AppException.Forbidden();
             }
+            return await next(context);
+        });
+
+    public static TBuilder RequireModule<TBuilder>(this TBuilder builder, string module) where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireCompany().AddEndpointFilter(async (context, next) =>
+        {
+            await context.HttpContext.RequestServices.GetRequiredService<ModuloService>().ExigirAsync(module, context.HttpContext.RequestAborted);
             return await next(context);
         });
 

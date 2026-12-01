@@ -16,6 +16,7 @@ export interface GatewayConfig {
   logLevel: string;
   outboxPollMs: number;
   outboxMaxBackoffMs: number;
+  metaGraphUrl: string;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -55,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     syncFullHistory: env.GATEWAY_SYNC_FULL_HISTORY === "true",
     logLevel: env.LOG_LEVEL ?? "info",
     outboxPollMs: Number(env.GATEWAY_OUTBOX_POLL_MS ?? 1000),
-    outboxMaxBackoffMs: Number(env.GATEWAY_OUTBOX_MAX_BACKOFF_MS ?? 60000)
+    outboxMaxBackoffMs: Number(env.GATEWAY_OUTBOX_MAX_BACKOFF_MS ?? 60000),
+    metaGraphUrl: (env.GATEWAY_META_GRAPH_URL ?? "https://graph.facebook.com/v21.0").replace(/\/+$/, "")
   };
 }

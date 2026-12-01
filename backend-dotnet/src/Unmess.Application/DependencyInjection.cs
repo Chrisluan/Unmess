@@ -1,11 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Unmess.Application.Atendimento;
 using Unmess.Application.Authentication;
+using Unmess.Application.Canais;
 using Unmess.Application.Clientes;
 using Unmess.Application.Conexoes;
 using Unmess.Application.Configuracoes;
 using Unmess.Application.Contatos;
 using Unmess.Application.Figurinhas;
+using Unmess.Application.Layouts;
+using Unmess.Application.Metricas;
+using Unmess.Application.Modulos;
+using Unmess.Application.Ramos;
+using Unmess.Application.Veiculos;
 using Unmess.Application.Mensagens;
 using Unmess.Application.Tickets;
 using Unmess.Application.WhatsappGateway;
@@ -53,6 +59,13 @@ public static class DependencyInjection
         services.AddScoped<ConexaoService>();
         services.AddScoped<EncerramentoDeInativos>();
         services.AddScoped<IGatewayEventHandler, TratadorDeEventosDoGateway>();
+        services.AddScoped<ModuloService>();
+        services.AddScoped<RamoService>();
+        services.AddScoped<LayoutService>();
+        services.AddScoped<MetricaService>();
+        services.AddScoped<VeiculoService>();
+        services.AddScoped<JanelaDeAtendimento>();
+        services.AddScoped<ModeloDeMensagemService>();
         services.AddHostedService<TarefasEmSegundoPlano>();
         return services;
     }

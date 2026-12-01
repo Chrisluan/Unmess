@@ -12,4 +12,5 @@ public sealed class Empresa : Entidade
     public string Situacao { get; set; } = "active";
     public DateTimeOffset? Vencimento { get; set; }
     public string? Logo { get; set; }
+    public string? Ramo { get; set; }
 }

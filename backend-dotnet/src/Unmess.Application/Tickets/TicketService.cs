@@ -296,7 +296,14 @@ public sealed partial class TicketService(
             if (!string.IsNullOrEmpty(despedida))
             {
                 var texto = FormatadorDeMensagem.Formatar(despedida, ticket.Contato);
-                await envio.EnviarTextoAsync(ticket, texto, null, texto, null, cancellationToken);
+                try
+                {
+                    await envio.EnviarTextoAsync(ticket, texto, null, texto, null, cancellationToken);
+                }
+                catch (AppException exception) when (exception.Message == Canais.JanelaDeAtendimento.ErroJanelaFechada)
+                {
+                    logger.LogInformation("Farewell skipped for ticket {TicketId}: service window closed", ticket.Id);
+                }
             }
         }
 

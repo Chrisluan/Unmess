@@ -693,6 +693,32 @@ export const MODULES: Record<string, ModuloDePermissao> = {
         nivel: "gerenciar"
       }
     }
+  },
+
+  vehicles: {
+    label: "Veículos",
+    descricao: "Estoque de veículos e os interesses de cada cliente.",
+    icone: "DirectionsCarOutlined",
+    ordem: 17,
+    acoes: {
+      view: {
+        label: "Ver o estoque",
+        descricao: "Consulta os veículos, preços e quem se interessou por cada um.",
+        nivel: "ver"
+      },
+      manage: {
+        label: "Cadastrar e editar veículos",
+        descricao: "Inclui, altera, reserva, vende e exclui veículos do estoque.",
+        nivel: "gerenciar",
+        requer: ["vehicles:view"]
+      },
+      interest: {
+        label: "Registrar interesse do cliente",
+        descricao: "Liga um veículo ao contato durante a conversa.",
+        nivel: "operar",
+        requer: ["vehicles:view"]
+      }
+    }
   }
 };
 

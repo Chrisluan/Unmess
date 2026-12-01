@@ -3,11 +3,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Unmess.Application.Authentication;
+using Unmess.Application.Canais;
+using Unmess.Application.Metricas;
 using Unmess.Application.Common;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Application.Figurinhas;
 using Unmess.Infrastructure.Database;
 using Unmess.Infrastructure.Media;
+using Unmess.Infrastructure.Metricas;
 using Unmess.Infrastructure.Security;
 using Unmess.Infrastructure.Storage;
 using Unmess.Infrastructure.WhatsappGateway;
@@ -23,6 +26,7 @@ public static class DependencyInjection
         services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
         services.Configure<WhatsappGatewayOptions>(configuration.GetSection(WhatsappGatewayOptions.SectionName));
         services.Configure<UploadOptions>(configuration.GetSection(UploadOptions.SectionName));
+        services.Configure<OpcoesDosCanais>(configuration.GetSection(OpcoesDosCanais.SectionName));
 
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
@@ -45,6 +49,7 @@ public static class DependencyInjection
         services.AddDbContext<UnmessDbContext>((provider, options) =>
             options.UseMySQL(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString ?? string.Empty));
         services.AddScoped<IUnmessDbContext>(provider => provider.GetRequiredService<UnmessDbContext>());
+        services.AddScoped<IFonteDeMetricas, FonteDeMetricasMySql>();
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();

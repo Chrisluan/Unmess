@@ -32,6 +32,7 @@ import { i18n } from "../translate/i18n";
 import { useThemeContext } from "../context/DarkMode";
 import usePermissions from "../hooks/usePermissions";
 import { ehRotaDeAjustes, secoesVisiveis, itemAtivo } from "./ajustesItens";
+import { useModulos } from "../platform/modulos/ModulosContext";
 
 const useStyles = makeStyles((theme) => {
   const c = theme.palette.unmess;
@@ -243,7 +244,8 @@ const NavegacaoAjustes = () => {
   const location = useLocation();
   const { can } = usePermissions();
   const { user } = useContext(AuthContext);
-  const secoes = secoesVisiveis({ can, ehSuper: user?.profile === "super" });
+  const { ativo: modulosAtivos } = useModulos();
+  const secoes = secoesVisiveis({ can, ehSuper: user?.profile === "super", ativo: modulosAtivos });
 
   return (
     <nav className={classes.ajustesNav} aria-label="Ajustes">

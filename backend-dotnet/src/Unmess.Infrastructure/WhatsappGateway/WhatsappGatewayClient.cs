@@ -44,6 +44,15 @@ public sealed class WhatsappGatewayClient(HttpClient httpClient, IOptions<Whatsa
     public async Task<IReadOnlyList<GatewayPhoneContact>> ListContactsAsync(string sessionId, CancellationToken cancellationToken) =>
         await SendAsync<List<GatewayPhoneContact>>(HttpMethod.Get, sessionId, $"{Session(sessionId)}/contacts", null, cancellationToken);
 
+    public Task ConfigureCloudAsync(string sessionId, GatewayCloudConfig config, CancellationToken cancellationToken) =>
+        SendWithoutResultAsync(HttpMethod.Put, sessionId, $"{Session(sessionId)}/cloud", config, cancellationToken);
+
+    public Task RemoveCloudAsync(string sessionId, CancellationToken cancellationToken) =>
+        SendWithoutResultAsync(HttpMethod.Delete, sessionId, $"{Session(sessionId)}/cloud", null, cancellationToken);
+
+    public async Task<IReadOnlyList<GatewayTemplate>> ListTemplatesAsync(string sessionId, CancellationToken cancellationToken) =>
+        await SendAsync<List<GatewayTemplate>>(HttpMethod.Get, sessionId, $"{Session(sessionId)}/templates", null, cancellationToken);
+
     private static string Session(string sessionId) => $"v1/sessions/{Uri.EscapeDataString(sessionId)}";
 
     private async Task<T> SendAsync<T>(HttpMethod method, string sessionId, string path, object? body, CancellationToken cancellationToken)

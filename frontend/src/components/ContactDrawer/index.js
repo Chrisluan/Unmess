@@ -1,5 +1,4 @@
-import React, { useState } from "react";
-import { toast } from "react-toastify";
+import React, { useMemo, useState } from "react";
 
 import makeStyles from '@mui/styles/makeStyles';
 import IconButton from "@mui/material/IconButton";
@@ -9,16 +8,12 @@ import Tooltip from "@mui/material/Tooltip";
 import CloseIcon from "@mui/icons-material/Close";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 
 import { i18n } from "../../translate/i18n";
 
 import ContactModal from "../ContactModal";
 import ContactDrawerSkeleton from "../ContactDrawerSkeleton";
-import MarkdownWrapper from "../MarkdownWrapper";
-import CustomerPanel from "./CustomerPanel";
-import TicketDeals from "../TicketDeals";
-import TicketTagsSelect from "../TicketTagsSelect";
+import PilhaDeWidgets from "../../platform/widgets/PilhaDeWidgets";
 
 export const useSecaoStyles = makeStyles(theme => {
 	const c = theme.palette.unmess;
@@ -103,29 +98,15 @@ const useStyles = makeStyles(theme => {
 		nome: { fontWeight: 600, fontSize: "1.0625rem", display: "block", wordBreak: "break-word" },
 		numero: { color: c.textoApagado, fontSize: "0.875rem" },
 		acoes: { display: "flex", justifyContent: "center", gap: 8, marginTop: 14, flexWrap: "wrap" },
-		protocolo: {
-			fontFamily: "ui-monospace, monospace",
-			fontSize: "0.8125rem",
-		},
 	};
 });
 
 const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) => {
 	const classes = useStyles();
-	const s = useSecaoStyles();
-
 	const [modalOpen, setModalOpen] = useState(false);
+	const contexto = useMemo(() => ({ ticket, contact }), [ticket, contact]);
 
 	if (!open) return null;
-
-	const copiarProtocolo = async () => {
-		try {
-			await navigator.clipboard.writeText(ticket.protocol);
-			toast.success(i18n.t("ticketInfo.protocolCopied"));
-		} catch {
-			toast.info(ticket.protocol);
-		}
-	};
 
 	return (
 		<aside className={classes.painel} aria-label={i18n.t("contactDrawer.header")}>
@@ -156,50 +137,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 
 					<ContactModal open={modalOpen} onClose={() => setModalOpen(false)} contactId={contact.id} />
 
-					<TicketDeals />
-
-					{ticket?.id && (
-						<div className={s.secao}>
-							<div className={s.secaoTopo}>
-								<h3 className={s.secaoTitulo}>Etiquetas</h3>
-							</div>
-							<TicketTagsSelect ticket={ticket} disabled={ticket.status === "closed"} />
-						</div>
-					)}
-
-					{contact?.id && <CustomerPanel contact={contact} />}
-
-					{contact?.extraInfo?.length > 0 && (
-						<div className={s.secao}>
-							<div className={s.secaoTopo}>
-								<h3 className={s.secaoTitulo}>{i18n.t("contactDrawer.extraInfo")}</h3>
-							</div>
-							<dl className={s.linhas}>
-								{contact.extraInfo.map(info => (
-									<React.Fragment key={info.id}>
-										<dt>{info.name}</dt>
-										<dd>
-											<MarkdownWrapper>{info.value}</MarkdownWrapper>
-										</dd>
-									</React.Fragment>
-								))}
-							</dl>
-						</div>
-					)}
-
-					{ticket?.protocol && (
-						<div className={s.secao} style={{ borderBottom: 0 }}>
-							<div className={s.secaoTopo}>
-								<h3 className={s.secaoTitulo}>Protocolo</h3>
-								<Tooltip title={i18n.t("ticketInfo.protocolTooltip")}>
-									<Button size="small" startIcon={<ContentCopyIcon />} onClick={copiarProtocolo}>
-										Copiar
-									</Button>
-								</Tooltip>
-							</div>
-							<span className={classes.protocolo}>{ticket.protocol}</span>
-						</div>
-					)}
+					<PilhaDeWidgets slot="ticket.lateral" contexto={contexto} />
 				</>
 			)}
 		</aside>

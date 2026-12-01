@@ -12,6 +12,7 @@ import TicketInfo, { ChipNegocio } from "../TicketInfo";
 import TicketActionButtons from "../TicketActionButtons";
 import MessagesList from "../MessagesList";
 import PendingTicketBar from "../PendingTicketBar";
+import JanelaDoCanal from "../../modules/canais/JanelaDoCanal";
 import api from "../../services/api";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -145,9 +146,12 @@ const Ticket = () => {
           {ticket.status === "pending" && !ticket.contact?.isKnown ? (
             <PendingTicketBar ticket={ticket} userId={user?.id} />
           ) : (
-            <MessageInput
-              ticketStatus={ticket.contact?.isKnown ? "open" : ticket.status}
-            />
+            <>
+              <JanelaDoCanal ticketId={ticket.id} />
+              <MessageInput
+                ticketStatus={ticket.contact?.isKnown ? "open" : ticket.status}
+              />
+            </>
           )}
         </ReplyMessageProvider>
       </div>

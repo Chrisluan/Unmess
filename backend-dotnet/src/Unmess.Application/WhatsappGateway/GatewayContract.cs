@@ -8,7 +8,13 @@ public sealed record GatewaySendResult(string MessageId, string ChatId);
 
 public sealed record GatewayMedia(string Ref, string Mimetype, string? Filename = null, string? Caption = null, bool? AsVoice = null, bool? AsDocument = null, bool? AsSticker = null);
 
-public sealed record GatewaySendCommand(string To, string? Text = null, GatewayMedia? Media = null, string? QuotedMessageId = null, bool? QuotedFromMe = null);
+public sealed record GatewayTemplateSend(string Name, string Language, JsonElement? Components = null);
+
+public sealed record GatewaySendCommand(string To, string? Text = null, GatewayMedia? Media = null, string? QuotedMessageId = null, bool? QuotedFromMe = null, GatewayTemplateSend? Template = null);
+
+public sealed record GatewayCloudConfig(string PhoneNumberId, string? BusinessAccountId, string AccessToken, string? AppSecret, string? VerifyToken);
+
+public sealed record GatewayTemplate(string Name, string Language, string Status, string? Category, JsonElement? Components);
 
 public sealed record GatewayParticipant(string Jid, string Number, string? Lid, string Name, string? ProfilePicUrl);
 
@@ -72,6 +78,9 @@ public interface IWhatsappGateway
     Task<GatewayNumberCheck> CheckNumberAsync(string sessionId, string number, CancellationToken cancellationToken);
     Task<string?> GetProfilePictureAsync(string sessionId, string jid, CancellationToken cancellationToken);
     Task<IReadOnlyList<GatewayPhoneContact>> ListContactsAsync(string sessionId, CancellationToken cancellationToken);
+    Task ConfigureCloudAsync(string sessionId, GatewayCloudConfig config, CancellationToken cancellationToken);
+    Task RemoveCloudAsync(string sessionId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GatewayTemplate>> ListTemplatesAsync(string sessionId, CancellationToken cancellationToken);
 }
 
 public interface IGatewayEventHandler

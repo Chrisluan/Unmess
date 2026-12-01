@@ -31,6 +31,10 @@ export function openDatabase(dataDir: string, fileName = "gateway.db"): Database
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS outbox_next_attempt ON outbox (next_attempt_at);
+    CREATE TABLE IF NOT EXISTS cloud_channels (
+      session_id TEXT PRIMARY KEY,
+      phone_number_id TEXT NOT NULL UNIQUE
+    );
   `);
   return db;
 }

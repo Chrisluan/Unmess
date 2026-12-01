@@ -15,6 +15,7 @@ import {
 	Tooltip,
 	Typography,
 	CircularProgress,
+	Chip,
 } from "@mui/material";
 import {
 	Edit,
@@ -45,6 +46,7 @@ import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 import toastError from "../../errors/toastError";
 import { Can } from "../../components/Can";
 import usePermissions from "../../hooks/usePermissions";
+import ConexaoOficialModal from "../../modules/canais/ConexaoOficialModal";
 
 const useStyles = makeStyles(theme => ({
   /**
@@ -134,6 +136,7 @@ const Connections = ({ embedded = false }) => {
 
 	const { whatsApps, loading } = useContext(WhatsAppsContext);
 	const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
+	const [oficial, setOficial] = useState({ aberto: false, conexao: null });
 	const [qrModalOpen, setQrModalOpen] = useState(false);
 	const [selectedWhatsApp, setSelectedWhatsApp] = useState(null);
 	const [confirmModalOpen, setConfirmModalOpen] = useState(false);
@@ -241,6 +244,14 @@ const Connections = ({ embedded = false }) => {
 		 */
 		if (!can("connections:session")) return null;
 
+		if (whatsApp.channelType === "cloud") {
+			return (
+				<Button size="small" variant="outlined" color="primary" onClick={() => setOficial({ aberto: true, conexao: whatsApp })}>
+					Credenciais
+				</Button>
+			);
+		}
+
 		return (
             <>
                 {whatsApp.status === "qrcode" && (
@@ -346,6 +357,14 @@ const Connections = ({ embedded = false }) => {
 
 	const Wrapper = embedded ? React.Fragment : MainContainer;
 
+	const botaoOficial = (
+		<Can permission="connections:create">
+			<Button variant="outlined" color="primary" startIcon={<Add />} onClick={() => setOficial({ aberto: true, conexao: null })}>
+				API oficial
+			</Button>
+		</Can>
+	);
+
 	return (
 		<Wrapper>
 			<ConfirmationModal
@@ -368,6 +387,11 @@ const Connections = ({ embedded = false }) => {
 				onClose={handleCloseWhatsAppModal}
 				whatsAppId={!qrModalOpen && selectedWhatsApp?.id}
 			/>
+			<ConexaoOficialModal
+				aberto={oficial.aberto}
+				conexao={oficial.conexao}
+				onFechar={() => setOficial({ aberto: false, conexao: null })}
+			/>
 			{embedded ? (
 				<div className={classes.cabecalhoEmbutido}>
 					<div className={classes.textoCabecalho}>
@@ -378,21 +402,25 @@ const Connections = ({ embedded = false }) => {
 							{i18n.t("connections.description")}
 						</Typography>
 					</div>
-					<Can permission="connections:create">
-						<Button
-							variant="contained"
-							color="primary"
-							startIcon={<Add />}
-							onClick={handleOpenWhatsAppModal}
-						>
-							{i18n.t("connections.buttons.add")}
-						</Button>
-					</Can>
+					<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+						{botaoOficial}
+						<Can permission="connections:create">
+							<Button
+								variant="contained"
+								color="primary"
+								startIcon={<Add />}
+								onClick={handleOpenWhatsAppModal}
+							>
+								{i18n.t("connections.buttons.add")}
+							</Button>
+						</Can>
+					</div>
 				</div>
 			) : (
 				<MainHeader>
 					<Title>{i18n.t("connections.title")}</Title>
 					<MainHeaderButtonsWrapper>
+						{botaoOficial}
 						<Can permission="connections:create">
 							<Button
 								variant="contained"
@@ -455,7 +483,10 @@ const Connections = ({ embedded = false }) => {
 								{whatsApps?.length > 0 &&
 									whatsApps.map(whatsApp => (
 										<TableRow key={whatsApp.id}>
-											<TableCell>{whatsApp.name}</TableCell>
+											<TableCell>
+												{whatsApp.name}
+												{whatsApp.channelType === "cloud" && <Chip size="small" label="API oficial" sx={{ ml: 1 }} />}
+											</TableCell>
 											<TableCell>{whatsApp.number || "—"}</TableCell>
 											<TableCell align="center">
 												{renderStatusToolTips(whatsApp)}

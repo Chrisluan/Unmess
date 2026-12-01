@@ -1,6 +1,16 @@
 import openSocket from "socket.io-client";
-import { getBackendUrl } from "../config";
+import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+import { getBackendUrl, getPlatformUrl, platformIsSeparate } from "../config";
 import api from "./api";
+
+const METODOS_DO_HUB = {
+  joinChatBox: "JoinChatBox",
+  leaveChatBox: "LeaveChatBox",
+  joinNotification: "JoinNotification",
+  joinTickets: "JoinTickets",
+};
+
+const EVENTOS_SO_DO_SOCKET = new Set(["connect", "disconnect", "connect_error"]);
 
 const lerToken = () => {
   try {
@@ -24,7 +34,94 @@ const lerToken = () => {
  * cliente renova o token e tenta de novo, porque o socket.io não reconecta
  * sozinho nesse caso.
  */
+function conectarAoHub() {
+  const conexao = new HubConnectionBuilder()
+    .withUrl(`${getPlatformUrl()}/socket`, { accessTokenFactory: () => lerToken() || "" })
+    .withAutomaticReconnect()
+    .configureLogging(LogLevel.None)
+    .build();
+
+  const salas = [];
+  let pronta = false;
+  let encerrada = false;
+
+  const invocar = (metodo, args) => conexao.invoke(metodo, ...args).catch(() => undefined);
+
+  conexao.onreconnected(() => salas.forEach(([metodo, args]) => invocar(metodo, args)));
+
+  conexao
+    .start()
+    .then(() => {
+      if (encerrada) {
+        conexao.stop();
+        return;
+      }
+      pronta = true;
+      salas.forEach(([metodo, args]) => invocar(metodo, args));
+    })
+    .catch(() => undefined);
+
+  return {
+    on: (evento, funcao) => conexao.on(evento, funcao),
+    off: (evento, funcao) => (funcao ? conexao.off(evento, funcao) : conexao.off(evento)),
+    emit: (evento, ...args) => {
+      const metodo = METODOS_DO_HUB[evento];
+      if (!metodo) return;
+      if (metodo === "LeaveChatBox") {
+        const indice = salas.findIndex(([m, a]) => m === "JoinChatBox" && a[0] === args[0]);
+        if (indice >= 0) salas.splice(indice, 1);
+      } else {
+        salas.push([metodo, args]);
+      }
+      if (pronta) invocar(metodo, args);
+    },
+    disconnect: () => {
+      encerrada = true;
+      if (pronta) conexao.stop();
+    },
+  };
+}
+
+function combinar(socket, hub) {
+  const combinado = {
+    io: socket.io,
+    get connected() {
+      return socket.connected;
+    },
+    on(evento, funcao) {
+      socket.on(evento, funcao);
+      if (!EVENTOS_SO_DO_SOCKET.has(evento)) hub.on(evento, funcao);
+      return combinado;
+    },
+    off(evento, funcao) {
+      socket.off(evento, funcao);
+      if (!EVENTOS_SO_DO_SOCKET.has(evento)) hub.off(evento, funcao);
+      return combinado;
+    },
+    emit(evento, ...args) {
+      socket.emit(evento, ...args);
+      hub.emit(evento, ...args);
+      return combinado;
+    },
+    connect() {
+      socket.connect();
+      return combinado;
+    },
+    disconnect() {
+      socket.disconnect();
+      hub.disconnect();
+      return combinado;
+    },
+  };
+  return combinado;
+}
+
 function connectToSocket() {
+  const socket = conectarSocketIo();
+  return platformIsSeparate() ? combinar(socket, conectarAoHub()) : socket;
+}
+
+function conectarSocketIo() {
   const socket = openSocket(getBackendUrl(), {
     transports: ["websocket", "polling", "flashsocket"],
     query: {

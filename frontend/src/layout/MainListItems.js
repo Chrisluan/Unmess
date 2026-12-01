@@ -10,13 +10,13 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import InsertChartOutlinedIcon from "@mui/icons-material/InsertChartOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import HeadsetMicOutlinedIcon from "@mui/icons-material/HeadsetMicOutlined";
-import HeadsetMicOutlinedIcon from "@mui/icons-material/HeadsetMicOutlined";
+import DirectionsCarOutlinedIcon from "@mui/icons-material/DirectionsCarOutlined";
 
 import { WhatsAppsContext } from "../context/WhatsApp/WhatsAppsContext";
 import { AuthContext } from "../context/Auth/AuthContext";
 import usePermissions from "../hooks/usePermissions";
 import { useTeamChat } from "../context/TeamChat";
-import { useTeamChat } from "../context/TeamChat";
+import { useModulos } from "../platform/modulos/ModulosContext";
 import { ehRotaDeAjustes, secoesVisiveis } from "./ajustesItens";
 
 const STATUS_DESCONECTADO = ["qrcode", "PAIRING", "DISCONNECTED", "TIMEOUT", "OPENING"];
@@ -119,7 +119,7 @@ const MainListItems = () => {
   const { can } = usePermissions();
   const [numeroCaido, setNumeroCaido] = useState(false);
   const equipe = useTeamChat();
-  const equipe = useTeamChat();
+  const { ativo, termo } = useModulos();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -129,7 +129,7 @@ const MainListItems = () => {
   }, [whatsApps]);
 
   const caminho = pathname.toLowerCase();
-  const ajustes = secoesVisiveis({ can, ehSuper: user?.profile === "super" });
+  const ajustes = secoesVisiveis({ can, ehSuper: user?.profile === "super", ativo });
   const primeiroAjuste = ajustes[0]?.itens[0]?.para;
 
   return (
@@ -144,7 +144,7 @@ const MainListItems = () => {
       )}
       {/* Equipe não tem permissão: conversar com o colega é de todo mundo.
           Fica de fora só o super sem empresa escolhida, que não tem colegas. */}
-      {user?.companyId && (
+      {user?.companyId && ativo("equipe") && (
         <ItemTrilho
           to="/equipe"
           rotulo="Equipe"
@@ -154,20 +154,11 @@ const MainListItems = () => {
           dica={equipe?.radio?.estado === "dentro" ? "Você está no rádio" : null}
         />
       )}
-      {/* Equipe não tem permissão: conversar com o colega é de todo mundo.
-          Fica de fora só o super sem empresa escolhida, que não tem colegas. */}
-      {user?.companyId && (
-        <ItemTrilho
-          to="/equipe"
-          rotulo="Equipe"
-          Icone={HeadsetMicOutlinedIcon}
-          ativo={caminho.startsWith("/equipe")}
-          contador={equipe?.naoLidas || 0}
-          dica={equipe?.radio?.estado === "dentro" ? "Você está no rádio" : null}
-        />
+      {can("crm:view") && ativo("crm") && (
+        <ItemTrilho to="/crm" rotulo={termo("funnel", "Funil")} Icone={ViewKanbanOutlinedIcon} ativo={caminho.startsWith("/crm")} />
       )}
-      {can("crm:view") && (
-        <ItemTrilho to="/crm" rotulo="Funil" Icone={ViewKanbanOutlinedIcon} ativo={caminho.startsWith("/crm")} />
+      {can("vehicles:view") && ativo("veiculos") && (
+        <ItemTrilho to="/veiculos" rotulo="Estoque" Icone={DirectionsCarOutlinedIcon} ativo={caminho.startsWith("/veiculos")} />
       )}
       {(can("contacts:view") || can("clients:view")) && (
         <ItemTrilho

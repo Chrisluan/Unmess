@@ -12,6 +12,7 @@ import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import PaletteOutlinedIcon from "@mui/icons-material/PaletteOutlined";
 import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined";
 import RuleOutlinedIcon from "@mui/icons-material/RuleOutlined";
+import ExtensionOutlinedIcon from "@mui/icons-material/ExtensionOutlined";
 
 export const ABAS_CONFIGURACOES = ["geral", "conexoes", "horarios", "status", "etiquetas", "mensagens", "marca", "saude"];
 
@@ -31,7 +32,7 @@ export const SECOES_AJUSTES = [
   {
     titulo: "Vendas",
     itens: [
-      { rotulo: "Produtos", para: "/products", permissao: "products:view", Icone: Inventory2OutlinedIcon }
+      { rotulo: "Produtos", para: "/products", permissao: "products:view", modulo: "produtos", Icone: Inventory2OutlinedIcon }
     ]
   },
   {
@@ -45,6 +46,7 @@ export const SECOES_AJUSTES = [
     titulo: "Conta",
     itens: [
       { rotulo: "Geral", para: "/Settings?aba=geral", permissao: "settings:view", Icone: TuneOutlinedIcon },
+      { rotulo: "Módulos e ramo", para: "/modulos", permissao: "settings:edit", Icone: ExtensionOutlinedIcon },
       { rotulo: "Identidade visual", para: "/Settings?aba=marca", permissao: "settings:view", Icone: PaletteOutlinedIcon },
       { rotulo: "Saúde da configuração", para: "/Settings?aba=saude", permissao: "settings:view", Icone: RuleOutlinedIcon }
     ]
@@ -58,16 +60,16 @@ export const SECOES_AJUSTES = [
   }
 ];
 
-export const ROTAS_AJUSTES = ["/settings", "/queues", "/quickanswers", "/products", "/users", "/roles", "/companies"];
+export const ROTAS_AJUSTES = ["/settings", "/queues", "/quickanswers", "/products", "/users", "/roles", "/companies", "/modulos"];
 
 export const ehRotaDeAjustes = (pathname) =>
   ROTAS_AJUSTES.some((rota) => pathname.toLowerCase().startsWith(rota));
 
-export const secoesVisiveis = ({ can, ehSuper }) =>
+export const secoesVisiveis = ({ can, ehSuper, ativo = () => true }) =>
   SECOES_AJUSTES.filter((secao) => !secao.apenasSuper || ehSuper)
     .map((secao) => ({
       ...secao,
-      itens: secao.itens.filter((item) => !item.permissao || can(item.permissao))
+      itens: secao.itens.filter((item) => (!item.permissao || can(item.permissao)) && ativo(item.modulo))
     }))
     .filter((secao) => secao.itens.length > 0);
 

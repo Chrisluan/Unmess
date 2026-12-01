@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
 import express, { type NextFunction, type Request, type Response } from "express";
 import QRCode from "qrcode";
-import type { DeleteMessageCommand, EditMessageCommand, ReadMessagesCommand, SendMessageCommand } from "../contract.ts";
-import { SessionUnavailableError } from "../adapters/adapter.ts";
+import type { CloudChannelConfig, DeleteMessageCommand, EditMessageCommand, ReadMessagesCommand, SendMessageCommand } from "../contract.ts";
+import { NotSupportedByChannelError, SessionUnavailableError } from "../adapters/adapter.ts";
+import { phoneNumberIdsOf, verifySignature, type CloudWebhookPayload } from "../adapters/cloudApiAdapter.ts";
+import type { RoutingAdapter } from "../adapters/routingAdapter.ts";
+import type { CloudChannelRepository } from "../storage/cloudChannelRepository.ts";
 import type { FakeAdapter } from "../adapters/fakeAdapter.ts";
 import type { Logger } from "../logger.ts";
 import type { Outbox } from "../outbox.ts";
@@ -22,12 +25,23 @@ export interface AppDependencies {
   outbox: Outbox;
   logger: Logger;
   fake?: FakeAdapter;
+  adapter: RoutingAdapter;
+  channels: CloudChannelRepository;
 }
+
+type RawRequest = Request & { rawBody?: Buffer };
 
 export function createApp(deps: AppDependencies): express.Express {
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "1mb" }));
+  app.use(
+    express.json({
+      limit: "1mb",
+      verify: (req, _res, buffer) => {
+        (req as RawRequest).rawBody = buffer;
+      }
+    })
+  );
 
   app.get("/health/live", (_req, res) => {
     res.json({ status: "ok" });
@@ -45,6 +59,45 @@ export function createApp(deps: AppDependencies): express.Express {
 
   app.get("/openapi.yaml", (_req, res) => {
     res.type("application/yaml").sendFile(CONTRACT_FILE);
+  });
+
+  app.get("/webhooks/meta", (req, res) => {
+    const mode = req.query["hub.mode"];
+    const token = req.query["hub.verify_token"];
+    const challenge = req.query["hub.challenge"];
+    if (mode === "subscribe" && typeof token === "string" && typeof challenge === "string" && deps.channels.acceptsVerifyToken(token)) {
+      res.type("text/plain").send(challenge);
+      return;
+    }
+    res.status(403).json({ error: "forbidden" });
+  });
+
+  app.post("/webhooks/meta", (req, res) => {
+    const payload = req.body as CloudWebhookPayload | undefined;
+    const raw = (req as RawRequest).rawBody;
+    const ids = payload ? phoneNumberIdsOf(payload) : [];
+    if (!payload || !raw || ids.length === 0) {
+      res.status(200).end();
+      return;
+    }
+
+    const signature = req.header("x-hub-signature-256");
+    const known = ids.filter((id) => deps.adapter.cloud.appSecretFor(id) !== undefined);
+    if (known.length === 0) {
+      res.status(200).end();
+      return;
+    }
+    const valid = known.every((id) => verifySignature(raw, signature, deps.adapter.cloud.appSecretFor(id) as string));
+    if (!valid) {
+      deps.logger.warn({ ids }, "cloud webhook rejected: invalid signature");
+      res.status(401).json({ error: "invalid_signature" });
+      return;
+    }
+
+    res.status(200).end();
+    deps.adapter.cloud.handleWebhook(payload).catch((error: unknown) => {
+      deps.logger.error({ err: error }, "cloud webhook processing failed");
+    });
   });
 
   const v1 = express.Router();
@@ -152,6 +205,50 @@ export function createApp(deps: AppDependencies): express.Express {
     res.json(await deps.sessions.contacts(req.params.sessionId as string));
   });
 
+  v1.get("/sessions/:sessionId/capabilities", (req, res) => {
+    res.json(deps.adapter.capabilities(req.params.sessionId as string));
+  });
+
+  v1.put("/sessions/:sessionId/cloud", (req, res) => {
+    const body = req.body as Partial<CloudChannelConfig> | undefined;
+    const problem = validateCloud(body);
+    if (problem) {
+      res.status(400).json({ error: problem });
+      return;
+    }
+    deps.channels.save(req.params.sessionId as string, {
+      phoneNumberId: String(body!.phoneNumberId).trim(),
+      businessAccountId: body!.businessAccountId ? String(body!.businessAccountId).trim() : undefined,
+      accessToken: String(body!.accessToken).trim(),
+      appSecret: String(body!.appSecret).trim(),
+      verifyToken: String(body!.verifyToken).trim()
+    });
+    res.status(204).end();
+  });
+
+  v1.delete("/sessions/:sessionId/cloud", async (req, res) => {
+    const sessionId = req.params.sessionId as string;
+    if (deps.channels.has(sessionId)) {
+      await deps.sessions.disconnect(sessionId, true);
+      deps.channels.remove(sessionId);
+    }
+    res.status(204).end();
+  });
+
+  v1.get("/sessions/:sessionId/templates", async (req, res) => {
+    const sessionId = req.params.sessionId as string;
+    if (!deps.channels.has(sessionId)) {
+      res.json([]);
+      return;
+    }
+    try {
+      res.json(await deps.adapter.cloud.templates(sessionId));
+    } catch (error) {
+      deps.logger.warn({ err: error, sessionId }, "could not list templates");
+      res.status(502).json({ error: "templates_unavailable" });
+    }
+  });
+
   if (deps.fake) {
     const fake = deps.fake;
     v1.post("/fake/sessions/:sessionId/inbound", (req, res) => {
@@ -183,6 +280,10 @@ export function createApp(deps: AppDependencies): express.Express {
       res.status(409).json({ error: "session_not_connected" });
       return;
     }
+    if (error instanceof NotSupportedByChannelError) {
+      res.status(422).json({ error: "not_supported_by_channel" });
+      return;
+    }
     deps.logger.error({ err: error }, "request failed");
     res.status(500).json({ error: "internal_error" });
   });
@@ -203,12 +304,24 @@ function requireToken(expected: string) {
   };
 }
 
+function validateCloud(body: Partial<CloudChannelConfig> | undefined): string | undefined {
+  for (const field of ["phoneNumberId", "accessToken", "appSecret", "verifyToken"] as const) {
+    if (typeof body?.[field] !== "string" || body[field].trim() === "") {
+      return `${field}_required`;
+    }
+  }
+  return undefined;
+}
+
 function validateSend(command: SendMessageCommand | undefined): string | undefined {
   if (!command || typeof command.to !== "string" || command.to.trim() === "") {
     return "to_required";
   }
-  if (!command.text && !command.media) {
+  if (!command.text && !command.media && !command.template) {
     return "text_or_media_required";
+  }
+  if (command.template && (typeof command.template.name !== "string" || typeof command.template.language !== "string")) {
+    return "template_name_and_language_required";
   }
   if (command.media && (typeof command.media.ref !== "string" || typeof command.media.mimetype !== "string")) {
     return "media_ref_and_mimetype_required";

@@ -50,9 +50,16 @@ export interface EventEnvelope {
   event: GatewayEvent;
 }
 
+export interface TemplateSend {
+  name: string;
+  language: string;
+  components?: unknown[];
+}
+
 export interface SendMessageCommand {
   to: string;
   text?: string;
+  template?: TemplateSend;
   media?: MediaReference & { caption?: string; asVoice?: boolean; asDocument?: boolean; asSticker?: boolean };
   quotedMessageId?: string;
   quotedFromMe?: boolean;
@@ -80,4 +87,34 @@ export interface SessionSnapshot {
   qr?: string;
   lastError?: string;
   updatedAt: string;
+}
+
+export type ChannelType = "unmess" | "cloud";
+
+export interface ChannelCapabilities {
+  channelType: ChannelType;
+  qrCode: boolean;
+  editMessage: boolean;
+  deleteMessage: boolean;
+  templates: boolean;
+  serviceWindow: boolean;
+  groups: boolean;
+  importContacts: boolean;
+  profilePicture: boolean;
+}
+
+export interface CloudChannelConfig {
+  phoneNumberId: string;
+  businessAccountId?: string;
+  accessToken: string;
+  appSecret?: string;
+  verifyToken?: string;
+}
+
+export interface MessageTemplate {
+  name: string;
+  language: string;
+  status: string;
+  category?: string;
+  components?: unknown[];
 }

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Unmess.Application.Canais;
 using Unmess.Application.Common;
 using Unmess.Application.Usuarios;
 using Unmess.Application.WhatsappGateway;
@@ -36,10 +38,25 @@ public sealed record ConexaoResposta(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FilaDaConexao>? Filas { get; init; }
 
+    [JsonPropertyName("channelType")]
+    public string Canal { get; init; } = CanaisDeWhatsapp.Unmess;
+
+    [JsonPropertyName("externalId")]
+    public string? IdExterno { get; init; }
+
+    [JsonPropertyName("businessAccountId")]
+    public string? ContaComercialId { get; init; }
+
+    [JsonPropertyName("capabilities")]
+    public CapacidadesDoCanal Capacidades => CapacidadesDoCanal.Do(Canal);
+
     public static ConexaoResposta De(ConexaoWhatsapp conexao, bool comFilas = true) => new(
         conexao.Id, conexao.Nome, conexao.Numero, conexao.Sessao, conexao.QrCode, conexao.Situacao, conexao.Bateria, conexao.Carregando,
         conexao.Tentativas, conexao.MensagemDeSaudacao, conexao.MensagemDeDespedida, conexao.Padrao, conexao.CriadoEm, conexao.AtualizadoEm, conexao.EmpresaId)
     {
+        Canal = conexao.Canal,
+        IdExterno = conexao.IdExterno,
+        ContaComercialId = conexao.ContaComercialId,
         Filas = comFilas
             ? conexao.Filas.OrderBy(fila => fila.Nome).Select(fila => new FilaDaConexao(fila.Id, fila.Nome, fila.Cor, fila.MensagemDeSaudacao)).ToList()
             : null
@@ -51,6 +68,19 @@ public sealed record DadosDaConexao
     [JsonPropertyName("name")] public string? Nome { get; init; }
     [JsonPropertyName("status")] public string? Situacao { get; init; }
     [JsonPropertyName("isDefault")] public bool? Padrao { get; init; }
+    [JsonPropertyName("greetingMessage")] public string? MensagemDeSaudacao { get; init; }
+    [JsonPropertyName("farewellMessage")] public string? MensagemDeDespedida { get; init; }
+    [JsonPropertyName("queueIds")] public List<int>? FilaIds { get; init; }
+}
+
+public sealed record DadosDaConexaoOficial
+{
+    [JsonPropertyName("name")] public string? Nome { get; init; }
+    [JsonPropertyName("phoneNumberId")] public string? IdDoNumero { get; init; }
+    [JsonPropertyName("businessAccountId")] public string? ContaComercialId { get; init; }
+    [JsonPropertyName("accessToken")] public string? TokenDeAcesso { get; init; }
+    [JsonPropertyName("appSecret")] public string? SegredoDoApp { get; init; }
+    [JsonPropertyName("verifyToken")] public string? TokenDeVerificacao { get; init; }
     [JsonPropertyName("greetingMessage")] public string? MensagemDeSaudacao { get; init; }
     [JsonPropertyName("farewellMessage")] public string? MensagemDeDespedida { get; init; }
     [JsonPropertyName("queueIds")] public List<int>? FilaIds { get; init; }
@@ -70,8 +100,13 @@ public sealed class ConexaoService(
     IUsuarioAtual usuarioAtual,
     IWhatsappGateway gateway,
     IRealtimePublisher realtime,
+    IOptions<OpcoesDosCanais> canais,
     ILogger<ConexaoService> logger)
 {
+    public const string ErroCredenciaisOficiais = "ERR_CLOUD_CREDENTIALS_REQUIRED";
+    public const string ErroConfiguracaoOficial = "ERR_CLOUD_CONFIG_FAILED";
+    public const string ErroRecursoDoCanal = JanelaDeAtendimento.ErroRecursoIndisponivel;
+
     public const string ErroNaoEncontrada = "ERR_NO_WAPP_FOUND";
     public const string ErroSaudacaoObrigatoria = "ERR_WAPP_GREETING_REQUIRED";
     public const string ErroNomeEmUso = "This whatsapp name is already used.";
@@ -120,6 +155,84 @@ public sealed class ConexaoService(
         await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
         await IniciarSessaoAsync(conexao, cancellationToken);
         return resposta;
+    }
+
+    public async Task<ConexaoResposta> CriarOficialAsync(DadosDaConexaoOficial dados, CancellationToken cancellationToken)
+    {
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        Validation.Required(dados.Nome, "name");
+        Validation.MinLength(dados.Nome, "name", 2);
+        ExigirCredenciais(dados);
+        if (await db.ConexoesWhatsapp.AnyAsync(conexao => conexao.Nome == dados.Nome && conexao.EmpresaId == empresaId, cancellationToken))
+        {
+            throw new AppException(ErroNomeEmUso);
+        }
+
+        var filaIds = dados.FilaIds ?? [];
+        if (filaIds.Count > 1 && string.IsNullOrEmpty(dados.MensagemDeSaudacao))
+        {
+            throw new AppException(ErroSaudacaoObrigatoria);
+        }
+
+        var conexao = new ConexaoWhatsapp
+        {
+            Nome = dados.Nome!,
+            Canal = CanaisDeWhatsapp.Oficial,
+            IdExterno = dados.IdDoNumero!.Trim(),
+            ContaComercialId = dados.ContaComercialId?.Trim(),
+            Situacao = SituacoesDaConexao.Abrindo,
+            MensagemDeSaudacao = dados.MensagemDeSaudacao,
+            MensagemDeDespedida = dados.MensagemDeDespedida,
+            Padrao = !await db.ConexoesWhatsapp.AnyAsync(item => item.EmpresaId == empresaId, cancellationToken),
+            EmpresaId = empresaId,
+            Filas = await db.Filas.Where(fila => filaIds.Contains(fila.Id) && fila.EmpresaId == empresaId).ToListAsync(cancellationToken)
+        };
+        db.ConexoesWhatsapp.Add(conexao);
+        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await gateway.ConfigureCloudAsync(Sessao(conexao.Id), Configuracao(dados), cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or GatewaySessionUnavailableException or TaskCanceledException)
+        {
+            logger.LogError(exception, "Cloud API configuration failed for session {WhatsappId}", conexao.Id);
+            db.ConexoesWhatsapp.Remove(conexao);
+            await db.SaveChangesAsync(cancellationToken);
+            throw new AppException(ErroConfiguracaoOficial);
+        }
+
+        var resposta = ConexaoResposta.De(conexao);
+        await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
+        await IniciarSessaoAsync(conexao, cancellationToken);
+        return resposta;
+    }
+
+    public async Task<ConexaoResposta> AtualizarCredenciaisAsync(int id, DadosDaConexaoOficial dados, CancellationToken cancellationToken)
+    {
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        var conexao = await BuscarAsync(id, empresaId, cancellationToken);
+        if (conexao.Canal != CanaisDeWhatsapp.Oficial)
+        {
+            throw new AppException(ErroRecursoDoCanal);
+        }
+        ExigirCredenciais(dados);
+
+        try
+        {
+            await gateway.ConfigureCloudAsync(Sessao(conexao.Id), Configuracao(dados), cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or GatewaySessionUnavailableException or TaskCanceledException)
+        {
+            logger.LogError(exception, "Cloud API configuration failed for session {WhatsappId}", conexao.Id);
+            throw new AppException(ErroConfiguracaoOficial);
+        }
+
+        conexao.IdExterno = dados.IdDoNumero!.Trim();
+        conexao.ContaComercialId = dados.ContaComercialId?.Trim();
+        await db.SaveChangesAsync(cancellationToken);
+        await IniciarSessaoAsync(conexao, cancellationToken);
+        return ConexaoResposta.De(conexao);
     }
 
     public async Task<ConexaoResposta> AtualizarAsync(int id, DadosDaConexao dados, CancellationToken cancellationToken)
@@ -171,6 +284,10 @@ public sealed class ConexaoService(
         db.ConexoesWhatsapp.Remove(conexao);
         await db.SaveChangesAsync(cancellationToken);
         await ComandoSemFalharAsync(() => gateway.DisconnectAsync(Sessao(id), true, cancellationToken), id);
+        if (conexao.Canal == CanaisDeWhatsapp.Oficial)
+        {
+            await ComandoSemFalharAsync(() => gateway.RemoveCloudAsync(Sessao(id), cancellationToken), id);
+        }
         await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "delete", whatsappId = id }, cancellationToken);
     }
 
@@ -180,6 +297,10 @@ public sealed class ConexaoService(
     public async Task NovoQrCodeAsync(int id, CancellationToken cancellationToken)
     {
         var conexao = await BuscarAsync(id, usuarioAtual.EmpresaIdObrigatoria(), cancellationToken);
+        if (!CapacidadesDoCanal.Do(conexao.Canal).QrCode)
+        {
+            throw new AppException(ErroRecursoDoCanal);
+        }
         conexao.Sessao = string.Empty;
         await db.SaveChangesAsync(cancellationToken);
         await ComandoSemFalharAsync(() => gateway.DisconnectAsync(Sessao(id), true, cancellationToken), id);
@@ -203,7 +324,7 @@ public sealed class ConexaoService(
     public async Task RetomarTodasAsync(CancellationToken cancellationToken)
     {
         var conexoes = await db.ConexoesWhatsapp.ToListAsync(cancellationToken);
-        foreach (var conexao in conexoes)
+        foreach (var conexao in conexoes.Where(item => canais.Value.Atende(item.Canal)))
         {
             try
             {
@@ -326,6 +447,22 @@ public sealed class ConexaoService(
     private async Task<ConexaoWhatsapp> BuscarAsync(int id, int empresaId, CancellationToken cancellationToken) =>
         await db.ConexoesWhatsapp.Include(conexao => conexao.Filas).FirstOrDefaultAsync(conexao => conexao.Id == id && conexao.EmpresaId == empresaId, cancellationToken)
         ?? throw AppException.NotFound(ErroNaoEncontrada);
+
+    private static void ExigirCredenciais(DadosDaConexaoOficial dados)
+    {
+        if (string.IsNullOrWhiteSpace(dados.IdDoNumero) || string.IsNullOrWhiteSpace(dados.TokenDeAcesso)
+            || string.IsNullOrWhiteSpace(dados.SegredoDoApp) || string.IsNullOrWhiteSpace(dados.TokenDeVerificacao))
+        {
+            throw new AppException(ErroCredenciaisOficiais);
+        }
+    }
+
+    private static GatewayCloudConfig Configuracao(DadosDaConexaoOficial dados) => new(
+        dados.IdDoNumero!.Trim(),
+        string.IsNullOrWhiteSpace(dados.ContaComercialId) ? null : dados.ContaComercialId.Trim(),
+        dados.TokenDeAcesso!.Trim(),
+        dados.SegredoDoApp!.Trim(),
+        dados.TokenDeVerificacao!.Trim());
 
     private static string Sessao(int id) => id.ToString(CultureInfo.InvariantCulture);
 }

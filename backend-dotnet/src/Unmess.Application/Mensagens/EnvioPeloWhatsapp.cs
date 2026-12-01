@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Unmess.Application.Canais;
 using Unmess.Application.Common;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Mensagens;
@@ -23,6 +24,7 @@ public sealed partial class EnvioPeloWhatsapp(
     RegistroDeMensagens registro,
     IFileStorage arquivos,
     IConversorDeAudio conversorDeAudio,
+    JanelaDeAtendimento janela,
     TimeProvider timeProvider,
     ILogger<EnvioPeloWhatsapp> logger)
 {
@@ -37,6 +39,7 @@ public sealed partial class EnvioPeloWhatsapp(
     public async Task<Mensagem> EnviarTextoAsync(Ticket ticket, string corpo, Mensagem? citada, string ultimaMensagem, int? usuarioId, CancellationToken cancellationToken)
     {
         var sessao = Sessao(ticket);
+        await janela.ExigirAbertaAsync(ticket, cancellationToken);
         GatewaySendResult enviado;
         try
         {
@@ -54,6 +57,7 @@ public sealed partial class EnvioPeloWhatsapp(
     public async Task<Mensagem> EnviarMidiaAsync(Ticket ticket, MidiaParaEnvio midia, string ultimaMensagem, int? usuarioId, CancellationToken cancellationToken)
     {
         var sessao = Sessao(ticket);
+        await janela.ExigirAbertaAsync(ticket, cancellationToken);
         GatewaySendResult enviado;
         try
         {
@@ -70,6 +74,23 @@ public sealed partial class EnvioPeloWhatsapp(
         }
 
         return await RegistrarAsync(ticket, enviado.MessageId, midia.Legenda ?? midia.NomeOriginal, midia.Arquivo, midia.TipoDaMensagem, null, ultimaMensagem, usuarioId, cancellationToken);
+    }
+
+    public async Task<Mensagem> EnviarModeloAsync(Ticket ticket, GatewayTemplateSend modelo, string corpo, int? usuarioId, CancellationToken cancellationToken)
+    {
+        var sessao = Sessao(ticket);
+        GatewaySendResult enviado;
+        try
+        {
+            enviado = await gateway.SendAsync(sessao, new GatewaySendCommand(ChatId(ticket), Template: modelo), cancellationToken);
+        }
+        catch (Exception exception) when (exception is GatewaySessionUnavailableException or HttpRequestException)
+        {
+            logger.LogError(exception, "Error sending WhatsApp template for ticket {TicketId}", ticket.Id);
+            throw new AppException(ErroAoEnviar);
+        }
+
+        return await RegistrarAsync(ticket, enviado.MessageId, corpo, null, "template", null, corpo, usuarioId, cancellationToken);
     }
 
     public async Task<MidiaParaEnvio> PrepararUploadAsync(ArquivoEnviado arquivo, string? legenda, CancellationToken cancellationToken)

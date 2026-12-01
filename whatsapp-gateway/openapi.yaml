@@ -205,6 +205,56 @@ paths:
                     name: { type: string }
                     pushName: { type: string }
         "409": { description: Session is not connected }
+  /v1/sessions/{sessionId}/capabilities:
+    parameters: [{ $ref: "#/components/parameters/SessionId" }]
+    get:
+      description: What the channel behind this session supports (QR code, edit, delete, templates, 24h service window).
+      responses:
+        "200": { description: Channel capabilities }
+  /v1/sessions/{sessionId}/cloud:
+    parameters: [{ $ref: "#/components/parameters/SessionId" }]
+    put:
+      description: Binds the session to the official WhatsApp Cloud API. Credentials are stored encrypted and never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phoneNumberId, accessToken, appSecret, verifyToken]
+              properties:
+                phoneNumberId: { type: string }
+                businessAccountId: { type: string }
+                accessToken: { type: string }
+                appSecret: { type: string }
+                verifyToken: { type: string }
+      responses:
+        "204": { description: Saved }
+        "400": { description: Missing field }
+    delete:
+      description: Disconnects and forgets the Cloud API credentials of the session.
+      responses:
+        "204": { description: Removed }
+  /v1/sessions/{sessionId}/templates:
+    parameters: [{ $ref: "#/components/parameters/SessionId" }]
+    get:
+      description: Message templates of the business account. Empty for sessions that are not Cloud API.
+      responses:
+        "200": { description: Templates }
+        "502": { description: Graph API unavailable }
+  /webhooks/meta:
+    get:
+      security: []
+      description: Webhook verification handshake. Echoes hub.challenge when hub.verify_token matches a configured session.
+      responses:
+        "200": { description: Challenge }
+        "403": { description: Unknown verify token }
+    post:
+      security: []
+      description: Cloud API notifications, verified with X-Hub-Signature-256 against the app secret of the receiving number.
+      responses:
+        "200": { description: Accepted }
+        "401": { description: Invalid signature }
   /v1/metrics:
     get:
       responses:

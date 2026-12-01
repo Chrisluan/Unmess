@@ -45,3 +45,5 @@ export interface WhatsappAdapter {
 }
 
 export class SessionUnavailableError extends Error {}
+
+export class NotSupportedByChannelError extends Error {}

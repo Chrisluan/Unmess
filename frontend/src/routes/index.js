@@ -27,6 +27,10 @@ import FinancePagar from "../pages/Finance/Pagar";
 import FinanceCaixa from "../pages/Finance/Caixa";
 import FinanceConfiguracao from "../pages/Finance/Configuracao";
 import { TeamChatProvider } from "../context/TeamChat";
+import Modulos from "../pages/Modulos";
+import Veiculos from "../modules/veiculos/pages/Veiculos";
+import { ModulosProvider } from "../platform/modulos/ModulosContext";
+import "../platform/widgets/catalogo";
 import { RadioDock } from "../components/TeamRadio";
 
 import { AuthProvider } from "../context/Auth/AuthContext";
@@ -85,6 +89,7 @@ const Routes = () => {
                 <BrandingProvider>
                 <OutgoingMessagesProvider>
                 <TeamChatProvider>
+                <ModulosProvider>
                 <LoggedInLayout>
                   <RadioDock />
                   <Route exact path="/"                   component={Dashboard}        isPrivate permission="dashboard:view" />
@@ -126,7 +131,10 @@ const Routes = () => {
                       da rota exata acima para não capturá-la. */}
                   <Route exact path="/companies/:companyId" component={CompanyDetail}  isPrivate superOnly />
                   <Route exact path="/roles"              component={Access}           isPrivate permission="roles:view" />
+                  <Route exact path="/modulos"            component={Modulos}          isPrivate permission="settings:edit" />
+                  <Route exact path="/veiculos"           component={Veiculos}         isPrivate permission="vehicles:view" />
                 </LoggedInLayout>
+                </ModulosProvider>
                 </TeamChatProvider>
                 </OutgoingMessagesProvider>
                 </BrandingProvider>

@@ -26,7 +26,8 @@ const config: GatewayConfig = {
   syncFullHistory: false,
   logLevel: "silent",
   outboxPollMs: 20,
-  outboxMaxBackoffMs: 100
+  outboxMaxBackoffMs: 100,
+  metaGraphUrl: "http://graph.test"
 };
 
 const fetcher = (async (_url: string, init: RequestInit) => {

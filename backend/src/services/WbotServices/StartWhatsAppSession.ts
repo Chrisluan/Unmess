@@ -6,6 +6,8 @@ import { logger } from "../../utils/logger";
 export const StartWhatsAppSession = async (
   whatsapp: Whatsapp
 ): Promise<void> => {
+  if (whatsapp.channelType && whatsapp.channelType !== "unmess") return;
+
   await whatsapp.update({ status: "OPENING" });
 
   const io = getIO();

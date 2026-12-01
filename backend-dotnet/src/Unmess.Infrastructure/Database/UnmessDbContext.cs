@@ -16,6 +16,9 @@ using Unmess.Domain.Conexoes;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
 using Unmess.Domain.Filas;
+using Unmess.Domain.Layouts;
+using Unmess.Domain.Modulos;
+using Unmess.Domain.Veiculos;
 using Unmess.Domain.Tickets;
 using Unmess.Domain.Usuarios;
 
@@ -48,6 +51,11 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<Figurinha> Figurinhas => Set<Figurinha>();
     public DbSet<Mensagem> Mensagens => Set<Mensagem>();
+    public DbSet<Negocio> Negocios => Set<Negocio>();
+    public DbSet<ModuloDaEmpresa> ModulosDaEmpresa => Set<ModuloDaEmpresa>();
+    public DbSet<LayoutDeTela> Layouts => Set<LayoutDeTela>();
+    public DbSet<Veiculo> Veiculos => Set<Veiculo>();
+    public DbSet<InteresseEmVeiculo> InteressesEmVeiculos => Set<InteresseEmVeiculo>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -68,6 +76,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Situacao).HasColumnName("status");
             entity.Property(item => item.Vencimento).HasColumnName("dueDate");
             entity.Property(item => item.Logo).HasColumnName("logo");
+            entity.Property(item => item.Ramo).HasColumnName("segment");
         });
 
         modelBuilder.Entity<GrupoDePermissao>(entity =>
@@ -111,6 +120,9 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.MensagemDeDespedida).HasColumnName("farewellMessage");
             entity.Property(item => item.EmpresaId).HasColumnName("companyId");
             entity.Property(item => item.Numero).HasColumnName("number");
+            entity.Property(item => item.Canal).HasColumnName("channelType");
+            entity.Property(item => item.IdExterno).HasColumnName("externalId");
+            entity.Property(item => item.ContaComercialId).HasColumnName("businessAccountId");
             entity.HasMany(item => item.Filas).WithMany().UsingEntity("WhatsappQueues",
                 right => right.HasOne(typeof(Fila)).WithMany().HasForeignKey("queueId"),
                 left => left.HasOne(typeof(ConexaoWhatsapp)).WithMany().HasForeignKey("whatsappId"),
@@ -359,6 +371,73 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Probabilidade).HasColumnName("probability");
             entity.Property(item => item.EhGanho).HasColumnName("isWon");
             entity.Property(item => item.Ativa).HasColumnName("active");
+        });
+
+        modelBuilder.Entity<Negocio>(entity =>
+        {
+            Table(entity, "Deals");
+            entity.Property(item => item.Titulo).HasColumnName("title");
+            entity.Property(item => item.Valor).HasColumnName("value").HasPrecision(15, 2);
+            entity.Property(item => item.Situacao).HasColumnName("status");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.EtapaId).HasColumnName("stageId");
+            entity.Property(item => item.QuadroId).HasColumnName("boardId");
+            entity.Property(item => item.ResponsavelId).HasColumnName("responsibleUserId");
+            entity.Property(item => item.ContatoId).HasColumnName("contactId");
+            entity.Property(item => item.GanhoEm).HasColumnName("wonAt");
+            entity.Property(item => item.ArquivadoEm).HasColumnName("archivedAt");
+        });
+
+        modelBuilder.Entity<ModuloDaEmpresa>(entity =>
+        {
+            Table(entity, "CompanyModules");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.Chave).HasColumnName("moduleKey");
+            entity.Property(item => item.Ativo).HasColumnName("enabled");
+            entity.Property(item => item.Configuracao).HasColumnName("config");
+        });
+
+        modelBuilder.Entity<LayoutDeTela>(entity =>
+        {
+            Table(entity, "Layouts");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.Slot).HasColumnName("slot");
+            entity.Property(item => item.Escopo).HasColumnName("scope");
+            entity.Property(item => item.CargoId).HasColumnName("roleId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.Itens).HasColumnName("items");
+            entity.Property(item => item.Travado).HasColumnName("locked");
+        });
+
+        modelBuilder.Entity<Veiculo>(entity =>
+        {
+            Table(entity, "Vehicles");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.Marca).HasColumnName("brand");
+            entity.Property(item => item.Modelo).HasColumnName("model");
+            entity.Property(item => item.Versao).HasColumnName("version");
+            entity.Property(item => item.AnoModelo).HasColumnName("modelYear");
+            entity.Property(item => item.AnoFabricacao).HasColumnName("manufactureYear");
+            entity.Property(item => item.Placa).HasColumnName("plate");
+            entity.Property(item => item.Cor).HasColumnName("color");
+            entity.Property(item => item.Quilometragem).HasColumnName("mileage");
+            entity.Property(item => item.Combustivel).HasColumnName("fuel");
+            entity.Property(item => item.Cambio).HasColumnName("transmission");
+            entity.Property(item => item.Preco).HasColumnName("price").HasPrecision(15, 2);
+            entity.Property(item => item.Situacao).HasColumnName("status");
+            entity.Property(item => item.Observacoes).HasColumnName("notes");
+            entity.Property(item => item.Foto).HasColumnName("photoUrl");
+        });
+
+        modelBuilder.Entity<InteresseEmVeiculo>(entity =>
+        {
+            Table(entity, "VehicleInterests");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.VeiculoId).HasColumnName("vehicleId");
+            entity.Property(item => item.ContatoId).HasColumnName("contactId");
+            entity.Property(item => item.TicketId).HasColumnName("ticketId");
+            entity.HasOne(item => item.Veiculo).WithMany().HasForeignKey(item => item.VeiculoId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Contato).WithMany().HasForeignKey(item => item.ContatoId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 
