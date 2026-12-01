@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<IUnmessDbContext>(provider => provider.GetRequiredService<UnmessDbContext>());
         services.AddScoped<IFonteDeMetricas, FonteDeMetricasMySql>();
         services.AddScoped<Unmess.Application.Crm.ISequenciador, SequenciadorMySql>();
+        services.AddScoped<Unmess.Application.Common.IConsultasSql, ConsultasSql>();
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();

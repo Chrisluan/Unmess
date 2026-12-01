@@ -94,6 +94,11 @@ public static class FinanceiroEndpoints
                 Results.Ok(await servico.CancelarAsync(payableId, corpo ?? [], ct)))
             .RequireCompanyPermission("finance:bill");
 
+        financeiro.MapGet("/fluxo", async (string? de, string? ate, FluxoEMetricasService servico, CancellationToken ct) => Results.Ok(await servico.FluxoAsync(de, ate, ct)))
+            .RequireCompanyPermission("finance:cashflow");
+        financeiro.MapGet("/metricas", async (string? de, string? ate, FluxoEMetricasService servico, CancellationToken ct) => Results.Ok(await servico.MetricasAsync(de, ate, ct)))
+            .RequireCompanyPermission("finance:cashflow");
+
         return endpoints;
     }
 }
