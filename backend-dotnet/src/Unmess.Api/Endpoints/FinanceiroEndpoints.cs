@@ -80,6 +80,20 @@ public static class FinanceiroEndpoints
             })
             .RequireCompanyPermission("finance:settle");
 
+        financeiro.MapGet("/payables", async (string? situacao, string? vencimentoDe, string? vencimentoAte, string? supplierId, string? searchParam, string? pagina, string? porPagina,
+                ContasAPagarService servico, CancellationToken ct) =>
+                Results.Ok(await servico.ListarAsync(new FiltrosDeContas(situacao, vencimentoDe, vencimentoAte, supplierId, searchParam, pagina, porPagina), ct)))
+            .RequireCompanyPermission("finance:view");
+        financeiro.MapPost("/payables", async (JsonObject? corpo, ContasAPagarService servico, CancellationToken ct) =>
+                Results.Json(await servico.CriarAsync(corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:bill");
+        financeiro.MapPost("/payables/{payableId:int}/pagar", async (int payableId, JsonObject? corpo, ContasAPagarService servico, CancellationToken ct) =>
+                Results.Json(await servico.PagarAsync(payableId, corpo ?? [], ct), statusCode: StatusCodes.Status201Created))
+            .RequireCompanyPermission("finance:settle");
+        financeiro.MapPut("/payables/{payableId:int}/cancelar", async (int payableId, JsonObject? corpo, ContasAPagarService servico, CancellationToken ct) =>
+                Results.Ok(await servico.CancelarAsync(payableId, corpo ?? [], ct)))
+            .RequireCompanyPermission("finance:bill");
+
         return endpoints;
     }
 }
