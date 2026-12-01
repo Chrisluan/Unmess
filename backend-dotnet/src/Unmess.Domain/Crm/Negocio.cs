@@ -13,5 +13,6 @@ public sealed class Negocio : Entidade
     public int? ResponsavelId { get; set; }
     public int? ContatoId { get; set; }
     public DateTimeOffset? GanhoEm { get; set; }
+    public DateTimeOffset? EncerradoEm { get; set; }
     public DateTimeOffset? ArquivadoEm { get; set; }
 }

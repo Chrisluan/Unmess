@@ -198,7 +198,7 @@ public sealed partial class EmpresaService(
             CargoId = cargoDeAdministrador.Id
         };
         db.Usuarios.Add(administrador);
-        CriarQuadrosPadrao(empresa.Id);
+        CriarQuadrosPadrao(db, empresa.Id);
         foreach (var (nome, cor, padrao) in MotivosPadrao)
         {
             db.SituacoesDeTicket.Add(new Domain.Atendimento.SituacaoDeTicket { Nome = nome, Cor = cor, Tipo = "closed", Padrao = padrao, EmpresaId = empresa.Id });
@@ -285,7 +285,7 @@ public sealed partial class EmpresaService(
         await db.Empresas.FirstOrDefaultAsync(empresa => empresa.Id == id, cancellationToken)
         ?? throw AppException.NotFound(ErroEmpresaNaoEncontrada);
 
-    private void CriarQuadrosPadrao(int empresaId)
+    public static void CriarQuadrosPadrao(IUnmessDbContext db, int empresaId)
     {
         foreach (var (modelo, indice) in QuadrosPadrao.Todos.Select((modelo, indice) => (modelo, indice)))
         {
@@ -294,6 +294,7 @@ public sealed partial class EmpresaService(
                 Nome = modelo.Nome,
                 Cor = modelo.Cor,
                 Ordem = indice,
+                EhFunilDeVendas = modelo.FunilDeVendas,
                 EmpresaId = empresaId,
                 Etapas = modelo.Etapas.Select((etapa, posicao) => new EtapaDoFunil
                 {
@@ -302,6 +303,7 @@ public sealed partial class EmpresaService(
                     Tipo = etapa.Tipo,
                     EhInicial = etapa.Inicial,
                     EhFinal = etapa.Final,
+                    EhGanho = etapa.Ganho,
                     Ordem = posicao,
                     EmpresaId = empresaId
                 }).ToList()

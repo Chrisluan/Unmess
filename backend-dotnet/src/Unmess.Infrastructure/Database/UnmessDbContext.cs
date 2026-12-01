@@ -398,6 +398,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.ResponsavelId).HasColumnName("responsibleUserId");
             entity.Property(item => item.ContatoId).HasColumnName("contactId");
             entity.Property(item => item.GanhoEm).HasColumnName("wonAt");
+            entity.Property(item => item.EncerradoEm).HasColumnName("closedAt");
             entity.Property(item => item.ArquivadoEm).HasColumnName("archivedAt");
         });
 

@@ -91,6 +91,7 @@ app.MapGatewayEventsEndpoints();
 app.MapAuthEndpoints();
 app.MapUsuarioEndpoints();
 app.MapAcessoEndpoints();
+app.MapCrmEndpoints();
 app.MapEmpresaEndpoints();
 app.MapCadastroEndpoints();
 app.MapContatoEClienteEndpoints();
