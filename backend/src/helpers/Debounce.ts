@@ -38,4 +38,4 @@ const debounce = (
   };
 };
 
-export { debounce };
+export { debounce, findAndClearTimeout as cancelDebounce };

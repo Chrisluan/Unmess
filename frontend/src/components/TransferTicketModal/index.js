@@ -18,6 +18,7 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { i18n } from "../../translate/i18n";
 import useWhatsApps from "../../hooks/useWhatsApps";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import usePermissions from "../../hooks/usePermissions";
@@ -238,10 +239,42 @@ const semAcento = (texto) =>
 
 const primeiroNome = (nome) => String(nome || "").split(" ")[0];
 
+const conectado = (numero) => numero.status === "CONNECTED";
+
+const preverNumero = ({ numeros, atualId, preferidoId }) => {
+  if (!numeros.length) return { tipo: "mantem" };
+  const conectados = numeros.filter(conectado);
+  const atual = numeros.find((n) => n.id === atualId);
+  if (atual && (conectado(atual) || !conectados.length)) return { tipo: "mantem" };
+  if (!conectados.length) return { tipo: "desconectado" };
+  const numero =
+    conectados.find((n) => n.id === preferidoId) ||
+    conectados.find((n) => n.isDefault) ||
+    conectados.reduce((menor, n) => (n.id < menor.id ? n : menor));
+  return { tipo: "troca", numero };
+};
+
 const descreverCarga = (n) => {
   if (!n) return "Nenhuma conversa agora";
   return n === 1 ? "1 conversa em atendimento" : `${n} conversas em atendimento`;
 };
+
+const AvisoDeConversaExistente = ({ closeToast, onAbrir, className }) => (
+  <div>
+    <div>{i18n.t("transferTicketModal.conflito")}</div>
+    <button
+      type="button"
+      className={className}
+      style={{ marginTop: 8, color: "inherit", textDecoration: "underline" }}
+      onClick={() => {
+        if (closeToast) closeToast();
+        onAbrir();
+      }}
+    >
+      {i18n.t("transferTicketModal.abrirConversaExistente")}
+    </button>
+  </div>
+);
 
 const TransferTicketModal = ({
   modalOpen,
@@ -303,6 +336,44 @@ const TransferTicketModal = ({
   const setorAtual = destinos.setores.find((s) => s.id === currentQueueId) || null;
   const atendente = destinos.atendentes.find((a) => a.id === atendenteId) || null;
   const setor = destinos.setores.find((s) => s.id === setorId) || null;
+
+  const numeroAtual = whatsApps.find((w) => w.id === ticketWhatsappId) || null;
+  const setorDaConversa = setor || setorAtual;
+  const setorDestino = setor && setor.id !== currentQueueId ? setor : null;
+  const conexaoEscolhida =
+    podeTrocarConexao && conexaoId && conexaoId !== ticketWhatsappId
+      ? whatsApps.find((w) => w.id === conexaoId) || null
+      : null;
+
+  const previsaoDoNumero = (() => {
+    if (conexaoEscolhida) return { tipo: "troca", numero: conexaoEscolhida };
+    if (!setorDestino) return null;
+    const responsavel =
+      modo === "atendente"
+        ? atendente
+        : destinos.atendentes.find((a) => a.id === currentUserId) || null;
+    return preverNumero({
+      numeros: setorDestino.numeros || [],
+      atualId: ticketWhatsappId,
+      preferidoId: responsavel?.whatsappId,
+    });
+  })();
+
+  const opcoesDeConexao = useMemo(() => {
+    const doSetor = (setorDaConversa?.numeros || []).filter(conectado);
+    const idsPermitidos = doSetor.length
+      ? doSetor.map((n) => n.id)
+      : whatsApps.filter(conectado).map((w) => w.id);
+    return whatsApps.filter(
+      (w) => w.id === ticketWhatsappId || idsPermitidos.includes(w.id)
+    );
+  }, [whatsApps, setorDaConversa, ticketWhatsappId]);
+
+  useEffect(() => {
+    if (conexaoId && !opcoesDeConexao.some((w) => w.id === conexaoId)) {
+      setConexaoId(ticketWhatsappId || "");
+    }
+  }, [opcoesDeConexao, conexaoId, ticketWhatsappId]);
 
   // Online primeiro: é para quem a conversa deve ir na maioria das vezes.
   const atendentesFiltrados = useMemo(() => {
@@ -399,6 +470,45 @@ const TransferTicketModal = ({
     return null;
   })();
 
+  const linhaDoNumero = (() => {
+    if (!previsaoDoNumero) return null;
+    if (previsaoDoNumero.tipo === "troca") {
+      return (
+        <>
+          {" "}A conversa passa a sair pelo número <strong>{previsaoDoNumero.numero.name}</strong>.
+        </>
+      );
+    }
+    if (previsaoDoNumero.tipo === "desconectado") {
+      return (
+        <>
+          {" "}Os números de <strong>{setorDestino.name}</strong> estão desconectados; a conversa continua
+          {numeroAtual ? <> pelo número <strong>{numeroAtual.name}</strong></> : " pelo número atual"}.
+        </>
+      );
+    }
+    return numeroAtual ? (
+      <>
+        {" "}Continua saindo pelo número <strong>{numeroAtual.name}</strong>.
+      </>
+    ) : null;
+  })();
+
+  const abrirConversaExistente = (id) => {
+    onClose();
+    history.push(`/tickets/${id}`);
+  };
+
+  const avisarConversaExistente = (id) => {
+    toast.error(
+      <AvisoDeConversaExistente
+        className={classes.avancado}
+        onAbrir={() => abrirConversaExistente(id)}
+      />,
+      { toastId: "ERR_OTHER_OPEN_TICKET", autoClose: 10000 }
+    );
+  };
+
   const transferir = async () => {
     if (!ticketid || !podeConfirmar) return;
     setEnviando(true);
@@ -422,7 +532,13 @@ const TransferTicketModal = ({
     if (recado.trim()) dados.notaDeTransferencia = recado.trim();
 
     try {
-      await api.put(`/tickets/${ticketid}`, dados);
+      const { data } = await api.put(`/tickets/${ticketid}`, dados);
+
+      if (data?.aviso) {
+        toast.warning(
+          i18n.exists(`avisos.${data.aviso}`) ? i18n.t(`avisos.${data.aviso}`) : data.aviso
+        );
+      }
 
       const paraMim = modo === "atendente" && atendente.id === user?.id;
       toast.success(
@@ -441,6 +557,11 @@ const TransferTicketModal = ({
       if (!paraMim) history.push("/tickets");
     } catch (err) {
       setEnviando(false);
+      const existenteId = err.response?.data?.detalhes?.ticketId;
+      if (err.response?.data?.error === "ERR_OTHER_OPEN_TICKET" && existenteId) {
+        avisarConversaExistente(existenteId);
+        return;
+      }
       toastError(err);
     }
   };
@@ -649,7 +770,7 @@ const TransferTicketModal = ({
         </SecaoDaJanela>
       )}
 
-      {podeTrocarConexao && !loadingWhatsapps && whatsApps.length > 1 && (
+      {podeTrocarConexao && !loadingWhatsapps && opcoesDeConexao.length > 1 && (
         <SecaoDaJanela>
           <button
             type="button"
@@ -672,9 +793,10 @@ const TransferTicketModal = ({
               helperText="O cliente passa a receber as mensagens por este número."
               style={{ marginTop: 12 }}
             >
-              {whatsApps.map((w) => (
+              {opcoesDeConexao.map((w) => (
                 <MenuItem key={w.id} value={w.id}>
                   {w.name}
+                  {w.id === ticketWhatsappId ? " (atual)" : ""}
                 </MenuItem>
               ))}
             </TextField>
@@ -686,7 +808,10 @@ const TransferTicketModal = ({
         <SecaoDaJanela>
           <div className={classes.resumo} aria-live="polite">
             <InfoOutlinedIcon />
-            <span>{resumo}</span>
+            <span>
+              {resumo}
+              {linhaDoNumero}
+            </span>
           </div>
         </SecaoDaJanela>
       )}

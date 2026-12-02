@@ -4,6 +4,7 @@ using Unmess.Application.Conexoes;
 using Unmess.Application.Figurinhas;
 using Unmess.Application.Mensagens;
 using Unmess.Application.Tickets;
+using Unmess.Application.Usuarios;
 
 namespace Unmess.Api.Endpoints;
 
@@ -21,11 +22,17 @@ public static class AtendimentoEndpoints
     {
         var tickets = endpoints.MapGroup("/tickets").RequireAuthorization();
 
-        tickets.MapGet("/tab-rules", () => Results.Ok(RegrasDasAbas.Todas)).RequireCompanyPermission("tickets:view");
+        tickets.MapGet("/tab-rules", async (IUsuarioAtual usuario, VisibilidadeDeTickets servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.RegrasDasAbasAsync(usuario.Exigir().Id, usuario.EmpresaIdObrigatoria(), cancellationToken)))
+            .RequireCompanyPermission("tickets:view");
 
         tickets.MapGet("/destinos-de-transferencia", async (TicketService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.DestinosDeTransferenciaAsync(cancellationToken)))
             .RequireCompanyPermission("tickets:transfer");
+
+        tickets.MapGet("/opcoes-de-inicio", async (TicketService servico, CancellationToken cancellationToken) =>
+                Results.Ok(await servico.OpcoesDeInicioAsync(cancellationToken)))
+            .RequireCompanyPermission("tickets:create");
 
         tickets.MapGet("/", async ([AsParameters] FiltrosDeTickets filtros, TicketService servico, CancellationToken cancellationToken) =>
                 Results.Ok(await servico.ListarAsync(filtros, cancellationToken)))

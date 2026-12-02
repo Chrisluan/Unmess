@@ -16,10 +16,10 @@ import {
   InputLabel,
   MenuItem,
   FormControl,
+  FormHelperText,
   TextField,
   InputAdornment,
   IconButton,
-  Tooltip,
 } from "@mui/material";
 import { Visibility, VisibilityOff, Security } from "@mui/icons-material";
 import makeStyles from '@mui/styles/makeStyles';
@@ -95,7 +95,7 @@ const UserModal = ({ open, onClose, userId }) => {
   const [user, setUser] = useState(initialState);
   const [selectedQueueIds, setSelectedQueueIds] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
-  const [whatsappId, setWhatsappId] = useState(false);
+  const [whatsappId, setWhatsappId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [cargos, setCargos] = useState([]);
   const [accessModalOpen, setAccessModalOpen] = useState(false);
@@ -115,12 +115,26 @@ const UserModal = ({ open, onClose, userId }) => {
     })();
   }, [podeAtribuirCargo]);
 
+  const resetarEstado = () => {
+    setUser(initialState);
+    setSelectedQueueIds([]);
+    setWhatsappId("");
+    setRoleId("");
+    setShowPassword(false);
+  };
+
   useEffect(() => {
+    if (!open) return;
     const fetchUser = async () => {
       if (!userId) return;
       try {
         const { data } = await api.get(`/users/${userId}`);
-        setUser((prev) => ({ ...prev, ...data }));
+        setUser({
+          name: data.name ?? "",
+          email: data.email ?? "",
+          password: "",
+          maxSimultaneousTickets: data.maxSimultaneousTickets ?? 0,
+        });
         setSelectedQueueIds(data.queues?.map((q) => q.id) ?? []);
         setWhatsappId(data.whatsappId || "");
         setRoleId(data.roleId || "");
@@ -133,15 +147,23 @@ const UserModal = ({ open, onClose, userId }) => {
 
   const handleClose = () => {
     onClose();
-    setUser(initialState);
+    resetarEstado();
   };
+
+  const podeEditarTrabalho = can("users:edit");
 
   const handleSaveUser = async (values) => {
     const userData = {
-      ...values,
-      maxSimultaneousTickets: Number(values.maxSimultaneousTickets) || 0,
-      whatsappId,
-      queueIds: selectedQueueIds,
+      name: values.name,
+      email: values.email,
+      password: values.password,
+      ...(podeEditarTrabalho
+        ? {
+            maxSimultaneousTickets: Number(values.maxSimultaneousTickets) || 0,
+            whatsappId: whatsappId || null,
+            queueIds: selectedQueueIds,
+          }
+        : {}),
     };
     try {
       if (userId) {
@@ -153,11 +175,20 @@ const UserModal = ({ open, onClose, userId }) => {
         await api.post("/users", { ...userData, roleId: roleId || null });
       }
       toast.success(i18n.t("userModal.success"));
+      handleClose();
     } catch (err) {
       toastError(err);
     }
-    handleClose();
   };
+
+  const numeroPreferencial = whatsappId
+    ? whatsApps.find((w) => w.id === whatsappId)
+    : null;
+  const numeroForaDosSetores =
+    Boolean(numeroPreferencial) &&
+    Array.isArray(numeroPreferencial.queues) &&
+    selectedQueueIds.length > 0 &&
+    !numeroPreferencial.queues.some((q) => selectedQueueIds.includes(q.id));
 
   const nomeDoCargo = cargos.find((c) => c.id === roleId)?.name;
 
@@ -181,11 +212,8 @@ const UserModal = ({ open, onClose, userId }) => {
           initialValues={user}
           enableReinitialize={true}
           validationSchema={UserSchema}
-          onSubmit={(values, actions) => {
-            setTimeout(() => {
-              handleSaveUser(values);
-              actions.setSubmitting(false);
-            }, 400);
+          onSubmit={async (values) => {
+            await handleSaveUser(values);
           }}
         >
           {({ touched, errors, isSubmitting }) => (
@@ -315,6 +343,11 @@ const UserModal = ({ open, onClose, userId }) => {
                           </MenuItem>
                         ))}
                       </Field>
+                      {numeroForaDosSetores && (
+                        <FormHelperText error>
+                          {i18n.t("userModal.form.whatsappNotInQueues")}
+                        </FormHelperText>
+                      )}
                     </FormControl>
                   )}
                 </Can>

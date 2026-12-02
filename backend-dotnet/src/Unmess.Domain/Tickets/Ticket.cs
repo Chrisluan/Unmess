@@ -29,6 +29,8 @@ public sealed class Ticket : Entidade
     public DateTimeOffset? EncerradoEm { get; set; }
     public string? Protocolo { get; set; }
     public bool SaudacaoEnviada { get; set; }
+    public DateTimeOffset? MenuEnviadoEm { get; set; }
+    public int MenuTentativas { get; set; }
     public DateTimeOffset? UltimaMensagemEm { get; set; }
     public List<Unmess.Domain.Etiquetas.Etiqueta> Etiquetas { get; set; } = [];
 }

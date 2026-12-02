@@ -1,3 +1,4 @@
+import { Sequelize } from "sequelize";
 import User from "../../models/User";
 import AppError from "../../errors/AppError";
 import Queue from "../../models/Queue";
@@ -19,7 +20,17 @@ const ShowUserService = async (id: string | number): Promise<User> => {
       "maxSimultaneousTickets"
     ],
     include: [
-      { model: Queue, as: "queues", attributes: ["id", "name", "color"] },
+      {
+        model: Queue,
+        as: "queues",
+        attributes: ["id", "name", "color"],
+        where: Sequelize.where(
+          Sequelize.col("queues.companyId"),
+          "=",
+          Sequelize.col("User.companyId")
+        ),
+        required: false
+      },
       { model: Whatsapp, as: "whatsapp", attributes: ["id", "name"] },
       {
         model: Role,

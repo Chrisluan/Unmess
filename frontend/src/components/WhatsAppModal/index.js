@@ -58,36 +58,52 @@ const SessionSchema = Yup.object().shape({
 		.required("Required"),
 });
 
+const initialState = {
+	name: "",
+	greetingMessage: "",
+	farewellMessage: "",
+	isDefault: false,
+};
+
 const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 	const classes = useStyles();
-	const initialState = {
-		name: "",
-		greetingMessage: "",
-		farewellMessage: "",
-		isDefault: false,
-	};
 	const [whatsApp, setWhatsApp] = useState(initialState);
 	const [selectedQueueIds, setSelectedQueueIds] = useState([]);
 
 	useEffect(() => {
+		if (!open) return;
+
 		const fetchSession = async () => {
-			if (!whatsAppId) return;
+			if (!whatsAppId) {
+				setWhatsApp(initialState);
+				setSelectedQueueIds([]);
+				return;
+			}
 
 			try {
 				const { data } = await api.get(`whatsapp/${whatsAppId}`);
-				setWhatsApp(data);
-
-				const whatsQueueIds = data.queues?.map(queue => queue.id);
-				setSelectedQueueIds(whatsQueueIds);
+				setWhatsApp({
+					name: data.name ?? "",
+					greetingMessage: data.greetingMessage ?? "",
+					farewellMessage: data.farewellMessage ?? "",
+					isDefault: Boolean(data.isDefault),
+				});
+				setSelectedQueueIds(data.queues?.map(queue => queue.id) ?? []);
 			} catch (err) {
 				toastError(err);
 			}
 		};
 		fetchSession();
-	}, [whatsAppId]);
+	}, [whatsAppId, open]);
 
 	const handleSaveWhatsApp = async values => {
-		const whatsappData = { ...values, queueIds: selectedQueueIds };
+		const whatsappData = {
+			name: values.name,
+			greetingMessage: values.greetingMessage,
+			farewellMessage: values.farewellMessage,
+			isDefault: values.isDefault,
+			queueIds: selectedQueueIds,
+		};
 
 		try {
 			if (whatsAppId) {
@@ -105,6 +121,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 	const handleClose = () => {
 		onClose();
 		setWhatsApp(initialState);
+		setSelectedQueueIds([]);
 	};
 
 	return (
@@ -125,11 +142,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 					initialValues={whatsApp}
 					enableReinitialize={true}
 					validationSchema={SessionSchema}
-					onSubmit={(values, actions) => {
-						setTimeout(() => {
-							handleSaveWhatsApp(values);
-							actions.setSubmitting(false);
-						}, 400);
+					onSubmit={async values => {
+						await handleSaveWhatsApp(values);
 					}}
 				>
 					{({ values, touched, errors, isSubmitting }) => (
@@ -203,6 +217,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 									/>
 								</div>
 								<QueueSelect
+									label={i18n.t("whatsappModal.form.queues")}
+									helperText={i18n.t("whatsappModal.form.queuesHelp")}
 									selectedQueueIds={selectedQueueIds}
 									onChange={selectedIds => setSelectedQueueIds(selectedIds)}
 								/>

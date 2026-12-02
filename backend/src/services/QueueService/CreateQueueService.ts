@@ -1,6 +1,11 @@
-import * as Yup from "yup";
-import AppError from "../../errors/AppError";
+import { Transaction } from "sequelize";
+
 import Queue from "../../models/Queue";
+import {
+  desmarcarSetorPadrao,
+  normalizarSaudacao,
+  validarDadosDoSetor
+} from "./RegrasDoSetor";
 
 interface QueueData {
   name: string;
@@ -10,52 +15,43 @@ interface QueueData {
   isDefault?: boolean;
 }
 
-const CreateQueueService = async (queueData: QueueData): Promise<Queue> => {
-  const { color, name, companyId } = queueData;
+interface Response {
+  queue: Queue;
+  padroesAnteriores: number[];
+}
 
-  const queueSchema = Yup.object().shape({
-    name: Yup.string()
-      .min(2, "ERR_QUEUE_INVALID_NAME")
-      .required("ERR_QUEUE_INVALID_NAME")
-      .test(
-        "Check-unique-name",
-        "ERR_QUEUE_NAME_ALREADY_EXISTS",
-        async value => {
-          if (value) {
-            const queueWithSameName = await Queue.findOne({
-              where: { name: value, companyId }
-            });
+const CreateQueueService = async (
+  queueData: QueueData,
+  transaction?: Transaction
+): Promise<Response> => {
+  const { companyId } = queueData;
 
-            return !queueWithSameName;
-          }
-          return false;
-        }
-      ),
-    color: Yup.string()
-      .required("ERR_QUEUE_INVALID_COLOR")
-      .test("Check-color", "ERR_QUEUE_INVALID_COLOR", async value => {
-        if (value) {
-          const colorTestRegex = /^#[0-9a-f]{3,6}$/i;
-          return colorTestRegex.test(value);
-        }
-        return false;
-      })
+  const { name, color } = await validarDadosDoSetor({
+    name: queueData.name,
+    color: queueData.color,
+    companyId,
+    obrigatorio: true,
+    transaction
   });
 
-  try {
-    await queueSchema.validate({ color, name });
-  } catch (err) {
-    throw new AppError(err.message);
-  }
+  const isDefault = queueData.isDefault === true;
 
-  // Só pode existir um setor padrão por empresa.
-  if (queueData.isDefault === true) {
-    await Queue.update({ isDefault: false }, { where: { companyId } });
-  }
+  const padroesAnteriores = isDefault
+    ? await desmarcarSetorPadrao(companyId, undefined, transaction)
+    : [];
 
-  const queue = await Queue.create(queueData);
+  const queue = await Queue.create(
+    {
+      name,
+      color,
+      greetingMessage: normalizarSaudacao(queueData.greetingMessage) ?? null,
+      isDefault,
+      companyId
+    },
+    { transaction }
+  );
 
-  return queue;
+  return { queue, padroesAnteriores };
 };
 
 export default CreateQueueService;

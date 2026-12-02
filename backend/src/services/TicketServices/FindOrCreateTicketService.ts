@@ -3,7 +3,7 @@ import { Op } from "sequelize";
 import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import ShowTicketService from "./ShowTicketService";
-import GetDefaultQueue from "../../helpers/GetDefaultQueue";
+import ResolverSetorDeEntrada from "../../helpers/setores/ResolverSetorDeEntrada";
 import AutoAssignTicketService from "./AutoAssignTicketService";
 import { GetSettingNumber } from "../../helpers/GetSetting";
 import { ensureProtocol } from "../../helpers/BuildTicketProtocol";
@@ -56,9 +56,11 @@ const FindOrCreateTicketService = async (
     } else if (contagem === "somar") {
       await ticket.increment("unreadMessages");
     }
+
+    return ShowTicketService(ticket.id);
   }
 
-  if (!ticket && groupContact) {
+  if (groupContact) {
     ticket = await Ticket.findOne({
       where: {
         contactId: groupContact.id,
@@ -66,22 +68,9 @@ const FindOrCreateTicketService = async (
       },
       order: [["updatedAt", "DESC"]]
     });
-
-    if (ticket) {
-      // A conversa reaberta começa um atendimento novo: o motivo do
-      // encerramento anterior não vale mais. Sem limpar, o próximo
-      // encerramento reaproveitava o motivo antigo em silêncio, furando a
-      // exigência de motivo e sujando o relatório.
-      await ticket.update({
-        status: "pending",
-        userId: null,
-        closingStatusId: null,
-        unreadMessages: naoLidasIniciais
-      });
-    }
   }
 
-  if (!ticket && !groupContact) {
+  if (!groupContact) {
     // Janela de reabertura configurável: dentro dela, a mensagem reabre o
     // último chat em vez de criar um novo. Antes era fixo em 2h no código.
     const reopenWindowHours = await GetSettingNumber(
@@ -100,50 +89,56 @@ const FindOrCreateTicketService = async (
       },
       order: [["updatedAt", "DESC"]]
     });
-
-    if (ticket) {
-      // A conversa reaberta começa um atendimento novo: o motivo do
-      // encerramento anterior não vale mais. Sem limpar, o próximo
-      // encerramento reaproveitava o motivo antigo em silêncio, furando a
-      // exigência de motivo e sujando o relatório.
-      await ticket.update({
-        status: "pending",
-        userId: null,
-        closingStatusId: null,
-        unreadMessages: naoLidasIniciais
-      });
-    }
   }
 
-  if (!ticket) {
-    const companyId = groupContact ? groupContact.companyId : contact.companyId;
-    // Nova conversa: já cai direto no setor padrão da empresa, se houver
-    // um configurado, em vez de nascer órfã de setor.
-    const defaultQueue = await GetDefaultQueue(companyId);
+  const companyId = groupContact ? groupContact.companyId : contact.companyId;
+  const grupo = !!groupContact || !!contact.isGroup;
 
-    // Conversa de pessoa conhecida nasce aberta e sem dono: fica pronta para
-    // responder sem passar pela fila. "pending" a jogaria em Oportunidades e
-    // exigiria aceite, que é justamente o que não faz sentido aqui.
-    const conhecido = groupContact ? groupContact.isKnown : contact.isKnown;
+  // Conversa de pessoa conhecida nasce aberta e sem dono: fica pronta para
+  // responder sem passar pela fila. "pending" a jogaria em Oportunidades e
+  // exigiria aceite, que é justamente o que não faz sentido aqui.
+  const conhecido = groupContact ? groupContact.isKnown : contact.isKnown;
 
+  const { queueId, aguardaEscolha } = await ResolverSetorDeEntrada({
+    whatsappId,
+    companyId,
+    permiteMenu: !grupo && !conhecido && contagem === "somar"
+  });
+
+  // A conversa reaberta começa um atendimento novo: o motivo do
+  // encerramento anterior não vale mais. Sem limpar, o próximo
+  // encerramento reaproveitava o motivo antigo em silêncio, furando a
+  // exigência de motivo e sujando o relatório.
+  const atendimento = {
+    status: conhecido ? "open" : "pending",
+    userId: null,
+    closingStatusId: null,
+    queueId,
+    greetingSent: contagem !== "somar",
+    menuEnviadoEm: null,
+    menuTentativas: 0,
+    unreadMessages: naoLidasIniciais
+  };
+
+  if (ticket) {
+    await ticket.update(atendimento);
+  } else {
     ticket = await Ticket.create({
+      ...atendimento,
       contactId: groupContact ? groupContact.id : contact.id,
-      status: conhecido ? "open" : "pending",
-      isGroup: !!groupContact,
-      unreadMessages: naoLidasIniciais,
+      isGroup: grupo,
       whatsappId,
-      queueId: defaultQueue ? defaultQueue.id : null,
       companyId
     });
 
     await ensureProtocol(ticket);
+  }
 
-    // Distribuição automática: se habilitada, já entrega o chat a um
-    // atendente online em vez de deixá-lo na pilha de pendentes. Conhecido
-    // fica sem dono de propósito — não é demanda a distribuir.
-    if (!conhecido) {
-      ticket = await AutoAssignTicketService(ticket);
-    }
+  // Distribuição automática: se habilitada, já entrega o chat a um
+  // atendente online em vez de deixá-lo na pilha de pendentes. Conhecido
+  // fica sem dono de propósito — não é demanda a distribuir.
+  if (!conhecido && !aguardaEscolha && contagem !== "manter") {
+    ticket = await AutoAssignTicketService(ticket);
   }
 
   ticket = await ShowTicketService(ticket.id);

@@ -37,12 +37,12 @@ export const TAB_RULES: Record<string, TabRule> = {
     status: "open",
     userId: "me"
   },
-  // Abertos com atendente, nos meus setores, mas de outra pessoa — para não
-  // duplicar o que já aparece em myTickets.
+  // Abertos com atendente, nos meus setores ou sem setor, mas de outra
+  // pessoa — para não duplicar o que já aparece em myTickets.
   attending: {
     status: "open",
     userId: "other",
-    queueId: "mine"
+    queueId: "mineOrNone"
   },
   // Pendentes sem atendente, nos meus setores ou ainda sem setor. Pessoas
   // conhecidas ficam de fora: elas têm aba própria e não são oportunidade.
@@ -63,13 +63,17 @@ export const TAB_RULES: Record<string, TabRule> = {
   groups: {
     status: ["open", "pending"],
     isGroup: true
+  },
+  closed: {
+    status: "closed",
+    queueId: "mineOrNone"
   }
 };
 
 interface Contexto {
   companyId: number;
   userId: string | number;
-  queueIds: number[];
+  queueIds?: number[];
 }
 
 /** Traduz a regra da aba para a cláusula where do Sequelize. */
@@ -94,9 +98,14 @@ export const buildTabWhere = (
     };
   }
 
-  if (rule.queueId === "mine") where.queueId = { [Op.or]: [queueIds] };
-  if (rule.queueId === "mineOrNone") {
+  if (queueIds && rule.queueId === "mine") {
+    where.queueId = { [Op.or]: [queueIds] };
+  }
+  if (queueIds && rule.queueId === "mineOrNone") {
     where.queueId = { [Op.or]: [queueIds, null] };
+  }
+  if (!queueIds && rule.queueId === "mine") {
+    where.queueId = { [Op.not]: null };
   }
 
   if (rule.isGroup !== undefined) where.isGroup = rule.isGroup;

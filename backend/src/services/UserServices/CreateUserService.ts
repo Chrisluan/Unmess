@@ -8,13 +8,15 @@ import { AcessoResolvido } from "../../helpers/permissions/resolve";
 import { escoposVazios } from "../../helpers/permissions/escopos";
 import { garantirQuePodeConceder } from "../../helpers/permissions/guards";
 import ShowRoleService from "../AccessServices/ShowRoleService";
+import ValidarSetoresDaEmpresa from "../QueueService/ValidarSetoresDaEmpresa";
+import ValidarNumeroPreferencial from "./ValidarNumeroPreferencial";
 
 interface Request {
   email: string;
   password: string;
   name: string;
   queueIds?: number[];
-  whatsappId?: number;
+  whatsappId?: number | null;
   companyId: number;
   /** Cargo inicial. Sem ele, a pessoa entra sem poder fazer nada. */
   roleId?: number | null;
@@ -86,6 +88,12 @@ const CreateUserService = async ({
     throw new AppError(err.message);
   }
 
+  const setores = await ValidarSetoresDaEmpresa(queueIds, companyId);
+  const numeroPreferencial =
+    whatsappId !== undefined
+      ? await ValidarNumeroPreferencial(whatsappId, companyId)
+      : null;
+
   // ── Cargo inicial ─────────────────────────────────────────────────────────
   let cargo: Role | null = null;
 
@@ -114,12 +122,12 @@ const CreateUserService = async ({
       companyId,
       roleId: cargo ? cargo.id : null,
       maxSimultaneousTickets: Number(maxSimultaneousTickets) || 0,
-      whatsappId: whatsappId ? whatsappId : null
+      whatsappId: numeroPreferencial
     },
     { include: ["queues", "whatsapp"] }
   );
 
-  await user.$set("queues", queueIds);
+  await user.$set("queues", setores);
 
   await user.reload({ include: [{ model: Role, as: "role" }, "queues", "whatsapp"] });
 

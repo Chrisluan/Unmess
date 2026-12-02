@@ -3,7 +3,6 @@ import { whatsappProvider } from "../providers/WhatsApp";
 import getCompanyId from "../helpers/GetCompanyId";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
-import UpdateWhatsAppService from "../services/WhatsappService/UpdateWhatsAppService";
 
 const store = async (req: Request, res: Response): Promise<Response> => {
   const { whatsappId } = req.params;
@@ -17,11 +16,9 @@ const store = async (req: Request, res: Response): Promise<Response> => {
 const update = async (req: Request, res: Response): Promise<Response> => {
   const { whatsappId } = req.params;
 
-  const { whatsapp } = await UpdateWhatsAppService({
-    whatsappId,
-    whatsappData: { session: "" },
-    companyId: getCompanyId(req)
-  });
+  const whatsapp = await ShowWhatsAppService(whatsappId, getCompanyId(req));
+
+  await whatsapp.update({ session: "" });
 
   StartWhatsAppSession(whatsapp);
 

@@ -57,7 +57,13 @@ const ListUsersService = async ({
     offset,
     order: [["createdAt", "DESC"]],
     include: [
-      { model: Queue, as: "queues", attributes: ["id", "name", "color"] },
+      {
+        model: Queue,
+        as: "queues",
+        attributes: ["id", "name", "color"],
+        where: { companyId },
+        required: false
+      },
       { model: Whatsapp, as: "whatsapp", attributes: ["id", "name"] },
       {
         model: Role,

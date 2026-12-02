@@ -110,7 +110,7 @@ public sealed class Fase2Tests
         fonte.Quadros.Add(new QuadroVerificado(1, "Vendas", true));
         fonte.Etapas.Add(new EtapaVerificada(10, "Fechado", 1, "open", false, true, false, true, 99, null));
         fonte.Filas.Add(new FilaVerificada(5, "Geral", true, 0, []));
-        fonte.Conexoes.Add(new ConexaoVerificada(7, "Loja", "DISCONNECTED", [5, 6]));
+        fonte.Conexoes.Add(new ConexaoVerificada(7, "Loja", "DISCONNECTED", "", [5, 6]));
         fonte.Configuracoes["autoAssignTickets"] = "enabled";
 
         var regras = await Regras(fonte);
@@ -118,7 +118,8 @@ public sealed class Fase2Tests
         Assert.Contains("funil-sem-etapa-de-ganho", regras);
         Assert.Contains("destino-de-etapa-invalido", regras);
         Assert.Contains("distribuicao-sem-atendente-na-fila-padrao", regras);
-        Assert.Contains("fila-padrao-desliga-menu", regras);
+        Assert.Contains("setor-sem-numero", regras);
+        Assert.Contains("numero-com-varios-setores-sem-saudacao", regras);
         Assert.Contains("nenhuma-conexao-conectada", regras);
         Assert.DoesNotContain("quadro-sem-saida", regras);
     }

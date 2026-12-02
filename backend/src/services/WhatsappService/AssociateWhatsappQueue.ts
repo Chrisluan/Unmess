@@ -1,12 +1,22 @@
+import { Transaction } from "sequelize";
+
 import Whatsapp from "../../models/Whatsapp";
+import ValidarSetoresDaEmpresa from "../QueueService/ValidarSetoresDaEmpresa";
 
 const AssociateWhatsappQueue = async (
   whatsapp: Whatsapp,
-  queueIds: number[]
+  queueIds: number[],
+  transaction?: Transaction
 ): Promise<void> => {
-  await whatsapp.$set("queues", queueIds);
+  const setores = await ValidarSetoresDaEmpresa(
+    queueIds,
+    whatsapp.companyId,
+    transaction
+  );
 
-  await whatsapp.reload();
+  await whatsapp.$set("queues", setores, { transaction });
+
+  await whatsapp.reload({ transaction });
 };
 
 export default AssociateWhatsappQueue;

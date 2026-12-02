@@ -4,10 +4,11 @@ import AppError from "../../errors/AppError";
 import Contact from "../../models/Contact";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
-import UserQueue from "../../models/UserQueue";
 import getCompanyId from "../GetCompanyId";
-import { alcanca } from "./escopos";
-import { resolverAcessoDoUsuario } from "./resolve";
+import {
+  montarContextoDeVisibilidade,
+  motivoDeBloqueio
+} from "./visibilidadeDeTickets";
 
 /**
  * Esta conversa é de quem pediu?
@@ -38,12 +39,10 @@ export const garantirAcessoAoTicket = async (
 
   if (!ticket) throw new AppError("ERR_NO_TICKET_FOUND", 404);
 
-  const userId = Number(req.user.id);
-  const acesso = await resolverAcessoDoUsuario(userId);
+  const contexto = await montarContextoDeVisibilidade(req.user.id);
+  const motivo = motivoDeBloqueio(contexto, ticket);
 
-  if (acesso.isSuper) return;
-
-  if (!alcanca(acesso.scopes.connection, ticket.whatsappId)) {
+  if (motivo === "conexao") {
     throw new AppError(
       "Esta conversa é de uma conexão que não está no seu acesso. Peça a " +
         "quem administra o sistema para incluí-la.",
@@ -51,18 +50,7 @@ export const garantirAcessoAoTicket = async (
     );
   }
 
-  if (acesso.permissions.includes("tickets:viewAll")) return;
-
-  if (ticket.userId === userId) return;
-  if (ticket.queueId === null || ticket.queueId === undefined) return;
-  if (ticket.isGroup || ticket.contact?.isKnown) return;
-
-  const filas = await UserQueue.findAll({
-    where: { userId },
-    attributes: ["queueId"]
-  });
-
-  if (!filas.some(f => f.queueId === ticket.queueId)) {
+  if (motivo === "setor") {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 };

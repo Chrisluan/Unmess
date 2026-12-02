@@ -7,6 +7,29 @@ import DeleteQueueService from "../services/QueueService/DeleteQueueService";
 import ListQueuesService from "../services/QueueService/ListQueuesService";
 import ShowQueueService from "../services/QueueService/ShowQueueService";
 import UpdateQueueService from "../services/QueueService/UpdateQueueService";
+import Queue from "../models/Queue";
+
+const emitirSetoresAlterados = async (
+  req: Request,
+  companyId: number,
+  queue: Queue,
+  padroesAnteriores: number[]
+): Promise<Queue> => {
+  const alterados = await ListQueuesService(companyId, [
+    queue.id,
+    ...padroesAnteriores
+  ]);
+
+  const io = getIO();
+  alterados.forEach(alterado => {
+    io.to(`company-${req.user.companyId}`).emit("queue", {
+      action: "update",
+      queue: alterado
+    });
+  });
+
+  return alterados.find(alterado => alterado.id === queue.id) || queue;
+};
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const queues = await ListQueuesService(getCompanyId(req));
@@ -15,22 +38,27 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { name, color, greetingMessage } = req.body;
+  const { name, color, greetingMessage, isDefault } = req.body;
 
-  const queue = await CreateQueueService({
-    name,
-    color,
-    greetingMessage,
-    companyId: getCompanyId(req)
-  });
+  const companyId = getCompanyId(req);
+  const { queue, padroesAnteriores } = await comConsistencia(
+    companyId,
+    "fila",
+    transaction =>
+      CreateQueueService(
+        { name, color, greetingMessage, isDefault, companyId },
+        transaction
+      )
+  );
 
-  const io = getIO();
-  io.to(`company-${req.user.companyId}`).emit("queue", {
-    action: "update",
-    queue
-  });
+  const criado = await emitirSetoresAlterados(
+    req,
+    companyId,
+    queue,
+    padroesAnteriores
+  );
 
-  return res.status(200).json(queue);
+  return res.status(200).json(criado);
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -48,17 +76,27 @@ export const update = async (
   const { queueId } = req.params;
 
   const companyId = getCompanyId(req);
-  const queue = await comConsistencia(companyId, "fila", transaction =>
-    UpdateQueueService(queueId, req.body, companyId, transaction)
+  const { name, color, greetingMessage, isDefault } = req.body;
+  const { queue, padroesAnteriores } = await comConsistencia(
+    companyId,
+    "fila",
+    transaction =>
+      UpdateQueueService(
+        queueId,
+        { name, color, greetingMessage, isDefault },
+        companyId,
+        transaction
+      )
   );
 
-  const io = getIO();
-  io.to(`company-${req.user.companyId}`).emit("queue", {
-    action: "update",
-    queue
-  });
+  const atualizado = await emitirSetoresAlterados(
+    req,
+    companyId,
+    queue,
+    padroesAnteriores
+  );
 
-  return res.status(201).json(queue);
+  return res.status(201).json(atualizado);
 };
 
 export const remove = async (
@@ -67,9 +105,13 @@ export const remove = async (
 ): Promise<Response> => {
   const { queueId } = req.params;
 
+  const { destinoId } = req.query as { destinoId?: string };
+  const destino =
+    destinoId !== undefined && destinoId !== "" ? Number(destinoId) : undefined;
+
   const companyId = getCompanyId(req);
   await comConsistencia(companyId, "fila", transaction =>
-    DeleteQueueService(queueId, companyId, transaction)
+    DeleteQueueService(queueId, companyId, transaction, destino)
   );
 
   const io = getIO();

@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useState } from "react";
+import React, { useCallback, useEffect, useReducer, useState } from "react";
 
 import openSocket from "../../services/socket-io";
 
@@ -6,7 +6,9 @@ import {
   Button,
   Chip,
   IconButton,
+  MenuItem,
   Paper,
+  TextField,
   Tooltip,
   Table,
   TableBody,
@@ -30,7 +32,7 @@ import { Can } from "../../components/Can";
 import { i18n } from "../../translate/i18n";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
-import { DeleteOutline, Edit } from "@mui/icons-material";
+import { DeleteOutline, Edit, FiberManualRecord } from "@mui/icons-material";
 import QueueModal from "../../components/QueueModal";
 import { toast } from "react-toastify";
 import ConfirmationModal from "../../components/ConfirmationModal";
@@ -65,9 +67,22 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  chips: {
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: theme.spacing(0.5),
+  },
+  seletorDeDestino: {
+    marginTop: theme.spacing(2),
+  },
 }));
 
 const reducer = (state, action) => {
+  if (action.type === "SET_QUEUES") {
+    return [...action.payload];
+  }
+
   if (action.type === "LOAD_QUEUES") {
     const queues = action.payload;
     const newQueues = [];
@@ -86,14 +101,34 @@ const reducer = (state, action) => {
 
   if (action.type === "UPDATE_QUEUES") {
     const queue = action.payload;
-    const queueIndex = state.findIndex((u) => u.id === queue.id);
+    const semPadraoAntigo = queue.isDefault
+      ? state.map((q) =>
+          q.id !== queue.id && q.isDefault ? { ...q, isDefault: false } : q
+        )
+      : state;
+    const queueIndex = semPadraoAntigo.findIndex((u) => u.id === queue.id);
 
     if (queueIndex !== -1) {
-      state[queueIndex] = queue;
-      return [...state];
+      const atualizados = [...semPadraoAntigo];
+      atualizados[queueIndex] = queue;
+      return atualizados;
     } else {
-      return [queue, ...state];
+      return [queue, ...semPadraoAntigo];
     }
+  }
+
+  if (action.type === "UPDATE_WHATSAPP_STATUS") {
+    const sessao = action.payload;
+    return state.map((q) =>
+      q.whatsapps?.some((w) => w.id === sessao.id)
+        ? {
+            ...q,
+            whatsapps: q.whatsapps.map((w) =>
+              w.id === sessao.id ? { ...w, status: sessao.status } : w
+            ),
+          }
+        : q
+    );
   }
 
   if (action.type === "DELETE_QUEUE") {
@@ -119,21 +154,24 @@ const Queues = () => {
   const [queueModalOpen, setQueueModalOpen] = useState(false);
   const [selectedQueue, setSelectedQueue] = useState(null);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [destinoId, setDestinoId] = useState("");
+
+  const carregar = useCallback(async () => {
+    try {
+      const { data } = await api.get("/queue");
+      dispatch({ type: "SET_QUEUES", payload: data });
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
 
   useEffect(() => {
     (async () => {
       setLoading(true);
-      try {
-        const { data } = await api.get("/queue");
-        dispatch({ type: "LOAD_QUEUES", payload: data });
-
-        setLoading(false);
-      } catch (err) {
-        toastError(err);
-        setLoading(false);
-      }
+      await carregar();
+      setLoading(false);
     })();
-  }, []);
+  }, [carregar]);
 
   useEffect(() => {
     const socket = openSocket();
@@ -148,10 +186,28 @@ const Queues = () => {
       }
     });
 
+    socket.on("whatsapp", (data) => {
+      if (data.action === "update" || data.action === "delete") {
+        carregar();
+      }
+    });
+
+    socket.on("whatsappSession", (data) => {
+      if (data.action === "update" && data.session) {
+        dispatch({ type: "UPDATE_WHATSAPP_STATUS", payload: data.session });
+      }
+    });
+
+    socket.on("user", (data) => {
+      if (["create", "update", "delete"].includes(data.action)) {
+        carregar();
+      }
+    });
+
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [carregar]);
 
   const handleOpenQueueModal = () => {
     setQueueModalOpen(true);
@@ -171,16 +227,91 @@ const Queues = () => {
   const handleCloseConfirmationModal = () => {
     setConfirmModalOpen(false);
     setSelectedQueue(null);
+    setDestinoId("");
   };
 
-  const handleDeleteQueue = async (queueId) => {
+  const handleDeleteQueue = async (queueId, destino) => {
     try {
-      await api.delete(`/queue/${queueId}`);
+      await api.delete(`/queue/${queueId}`, {
+        params: destino ? { destinoId: destino } : {},
+      });
       toast.success(i18n.t("queues.toasts.deleted"));
     } catch (err) {
       toastError(err);
     }
     setSelectedQueue(null);
+    setDestinoId("");
+  };
+
+  const outrosSetores = selectedQueue
+    ? queues.filter((q) => q.id !== selectedQueue.id)
+    : [];
+  const padraoRestante = outrosSetores.find((q) => q.isDefault);
+
+  const renderNumeros = (queue) => {
+    if (!queue.whatsapps?.length) {
+      return (
+        <Typography variant="caption" color="textSecondary">
+          {i18n.t("queues.table.noWhatsapps")}
+        </Typography>
+      );
+    }
+
+    return (
+      <div className={classes.chips}>
+        {queue.whatsapps.map((whatsapp) => {
+          const conectado = whatsapp.status === "CONNECTED";
+          return (
+            <Tooltip
+              key={whatsapp.id}
+              arrow
+              title={
+                conectado
+                  ? i18n.t("queues.table.whatsappConnected")
+                  : i18n.t("queues.table.whatsappDisconnected")
+              }
+            >
+              <Chip
+                size="small"
+                variant="outlined"
+                icon={
+                  <FiberManualRecord
+                    style={{ fontSize: 10 }}
+                    color={conectado ? "success" : "error"}
+                  />
+                }
+                label={whatsapp.name}
+              />
+            </Tooltip>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderAtendentes = (queue) => {
+    const users = queue.users || [];
+
+    if (users.length === 0) {
+      return (
+        <Typography
+          variant="caption"
+          color={queue.whatsapps?.length ? "error" : "textSecondary"}
+        >
+          {i18n.t("queues.table.noUsers")}
+        </Typography>
+      );
+    }
+
+    return (
+      <Tooltip arrow title={users.map((u) => u.name).join(", ")}>
+        <Chip
+          size="small"
+          variant="outlined"
+          label={i18n.t("queues.table.usersCount", { count: users.length })}
+        />
+      </Tooltip>
+    );
   };
 
   return (
@@ -196,9 +327,42 @@ const Queues = () => {
         onClose={handleCloseConfirmationModal}
         danger
         confirmLabel={i18n.t("queues.confirmDelete")}
-        onConfirm={() => handleDeleteQueue(selectedQueue.id)}
+        onConfirm={() => handleDeleteQueue(selectedQueue.id, destinoId)}
       >
         {i18n.t("queues.confirmationModal.deleteMessage")}
+        {selectedQueue?.isDefault && (
+          <Typography variant="body2" color="error" style={{ marginTop: 8 }}>
+            {i18n.t("queues.confirmationModal.deletingDefault")}
+          </Typography>
+        )}
+        {outrosSetores.length > 0 && (
+          <TextField
+            select
+            fullWidth
+            size="small"
+            variant="outlined"
+            className={classes.seletorDeDestino}
+            label={i18n.t("queues.confirmationModal.targetLabel")}
+            value={destinoId}
+            onChange={(e) => setDestinoId(e.target.value)}
+            helperText={i18n.t("queues.confirmationModal.targetHelp")}
+          >
+            <MenuItem value="">
+              <em>
+                {padraoRestante
+                  ? i18n.t("queues.confirmationModal.targetDefault", {
+                      name: padraoRestante.name,
+                    })
+                  : i18n.t("queues.confirmationModal.targetNone")}
+              </em>
+            </MenuItem>
+            {outrosSetores.map((q) => (
+              <MenuItem key={q.id} value={q.id}>
+                {q.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
       </ConfirmationModal>
       <QueueModal
         open={queueModalOpen}
@@ -238,6 +402,12 @@ const Queues = () => {
                 {i18n.t("queues.table.greeting")}
               </TableCell>
               <TableCell align="center">
+                {i18n.t("queues.table.whatsapps")}
+              </TableCell>
+              <TableCell align="center">
+                {i18n.t("queues.table.users")}
+              </TableCell>
+              <TableCell align="center">
                 {i18n.t("queues.table.isDefault")}
               </TableCell>
               <TableCell align="center">
@@ -265,7 +435,7 @@ const Queues = () => {
                   <TableCell align="center">
                     <div className={classes.customTableCell}>
                       <Typography
-                        style={{ width: 300, align: "center" }}
+                        style={{ width: 240, align: "center" }}
                         noWrap
                         variant="body2"
                       >
@@ -273,6 +443,8 @@ const Queues = () => {
                       </Typography>
                     </div>
                   </TableCell>
+                  <TableCell align="center">{renderNumeros(queue)}</TableCell>
+                  <TableCell align="center">{renderAtendentes(queue)}</TableCell>
                   <TableCell align="center">
                     {queue.isDefault && (
                       <Chip
@@ -314,7 +486,7 @@ const Queues = () => {
               ))}
               {!loading && queues.length === 0 && (
                 <TableEmpty
-                  colSpan={5}
+                  colSpan={7}
                   icon={AccountTreeOutlinedIcon}
                   title={i18n.t("queues.empty.title")}
                   description={i18n.t("queues.empty.message")}
@@ -332,7 +504,7 @@ const Queues = () => {
                   }
                 />
               )}
-              {loading && <TableRowSkeleton columns={4} />}
+              {loading && <TableRowSkeleton columns={7} />}
             </>
           </TableBody>
         </Table>

@@ -3,9 +3,11 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import { SerializeUser, SerializedUser } from "../../helpers/SerializeUser";
 import ShowUserService from "./ShowUserService";
+import ValidarSetoresDaEmpresa from "../QueueService/ValidarSetoresDaEmpresa";
+import ValidarNumeroPreferencial from "./ValidarNumeroPreferencial";
 
 /**
- * Edita os dados de uma pessoa: nome, e-mail, senha, filas, conexão e teto de
+ * Edita os dados de uma pessoa: nome, e-mail, senha, setores, conexão e teto de
  * atendimentos.
  *
  * O que este serviço deliberadamente NÃO faz é mexer em cargo, em permissão
@@ -24,7 +26,7 @@ interface UserData {
   password?: string;
   name?: string;
   queueIds?: number[];
-  whatsappId?: number;
+  whatsappId?: number | null;
   maxSimultaneousTickets?: number;
 }
 
@@ -62,7 +64,7 @@ const UpdateUserService = async ({
     email,
     password,
     name,
-    queueIds = [],
+    queueIds,
     whatsappId,
     maxSimultaneousTickets
   } = userData;
@@ -73,18 +75,29 @@ const UpdateUserService = async ({
     throw new AppError(err.message);
   }
 
+  const setores =
+    queueIds !== undefined
+      ? await ValidarSetoresDaEmpresa(queueIds, companyId)
+      : undefined;
+  const numeroPreferencial =
+    whatsappId !== undefined
+      ? await ValidarNumeroPreferencial(whatsappId, companyId)
+      : undefined;
+
   await user.update({
     email,
     password,
     name,
-    whatsappId: whatsappId ? whatsappId : null,
+    whatsappId: numeroPreferencial,
     maxSimultaneousTickets:
       maxSimultaneousTickets !== undefined
         ? Number(maxSimultaneousTickets) || 0
         : user.maxSimultaneousTickets
   });
 
-  await user.$set("queues", queueIds);
+  if (setores !== undefined) {
+    await user.$set("queues", setores);
+  }
 
   await user.reload();
 

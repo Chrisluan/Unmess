@@ -8,19 +8,21 @@ using Unmess.Application.Conexoes;
 using Unmess.Application.Configuracoes;
 using Unmess.Application.Contatos;
 using Unmess.Application.Mensagens;
+using Unmess.Application.Setores;
 using Unmess.Application.Tickets;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Mensagens;
 
 namespace Unmess.Application.ApiExterna;
 
-public sealed record PedidoDaApi(string? Numero, string? Corpo, bool ConexaoInformada, string? ConexaoId, string? CitadaId, IReadOnlyList<ArquivoEnviado> Midias);
+public sealed record PedidoDaApi(string? Numero, string? Corpo, string? ConexaoId, string? FilaId, string? CitadaId, IReadOnlyList<ArquivoEnviado> Midias);
 
 public sealed class EnvioPelaApiService(
     IUnmessDbContext db,
     IWhatsappGateway gateway,
     IFileStorage arquivos,
     SeletorDeConexao seletorDeConexao,
+    ResolvedorDeSetor setores,
     RegistroDeContatos contatos,
     AberturaDeTickets abertura,
     TicketService tickets,
@@ -59,15 +61,23 @@ public sealed class EnvioPelaApiService(
         foreach (var midia in pedido.Midias) arquivos.ExigirTipoPermitido(midia.TipoDeConteudo);
         if (pedido.Midias.Count == 0 && pedido.Corpo is null) throw new AppException(EnvioPeloWhatsapp.ErroAoEnviar);
 
+        var conexaoPedida = Id(pedido.ConexaoId, ConexaoService.ErroNaoEncontrada);
+        var filaId = Id(pedido.FilaId, ResolvedorDeSetor.ErroFilaNaoEncontrada);
+        var conexaoId = await NumeroAsync(empresaId, conexaoPedida, filaId, cancellationToken);
         var padrao = await seletorDeConexao.PadraoAsync(empresaId, null, null, cancellationToken);
         var jid = await VerificarAsync(Sessao(padrao.Id), numero, cancellationToken);
         var verificado = jid.Split('@')[0];
         var foto = await FotoAsync(Sessao(padrao.Id), jid, cancellationToken);
-        var conexaoId = pedido.ConexaoInformada ? await ConexaoDaEmpresaAsync(pedido.ConexaoId, empresaId, cancellationToken) : padrao.Id;
         var citada = await CitadaAsync(pedido.CitadaId, empresaId, cancellationToken);
 
         var contato = await contatos.CriarOuAtualizarAsync(new GatewayParticipant(jid, verificado, null, verificado, foto), empresaId, cancellationToken);
         var ticket = await abertura.ObterOuCriarAsync(contato, conexaoId, ContagemDeNaoLidas.Zerar, null, cancellationToken);
+        if (filaId is not null && ticket.FilaId is null)
+        {
+            ticket.FilaId = filaId;
+            await db.SaveChangesAsync(cancellationToken);
+            ticket = await tickets.CarregarAsync(ticket.Id, null, cancellationToken);
+        }
         await tickets.MarcarMensagensComoLidasAsync(ticket, cancellationToken);
 
         foreach (var arquivo in pedido.Midias)
@@ -95,14 +105,28 @@ public sealed class EnvioPelaApiService(
         return indice < 0 ? texto : texto.Remove(indice, trecho.Length);
     }
 
-    private async Task<int> ConexaoDaEmpresaAsync(string? informada, int empresaId, CancellationToken cancellationToken)
+    private static int? Id(string? valor, string erro)
     {
-        if (int.TryParse(informada, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
-            await db.ConexoesWhatsapp.AsNoTracking().AnyAsync(item => item.Id == id && item.EmpresaId == empresaId, cancellationToken))
+        if (string.IsNullOrEmpty(valor)) return null;
+        return int.TryParse(valor, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : throw AppException.NotFound(erro);
+    }
+
+    private async Task<int> NumeroAsync(int empresaId, int? conexaoId, int? filaId, CancellationToken cancellationToken)
+    {
+        if (filaId is not null)
         {
-            return id;
+            if (!await db.Filas.AnyAsync(fila => fila.Id == filaId && fila.EmpresaId == empresaId, cancellationToken))
+            {
+                throw AppException.NotFound(ResolvedorDeSetor.ErroFilaNaoEncontrada);
+            }
+            return (await setores.NumeroAsync(empresaId, filaId, ModoDeEscolha.Criacao, null, conexaoId, null, cancellationToken)).ConexaoId;
         }
-        throw new AppException($"whatsapp #{informada ?? "null"} not found");
+
+        var conexao = conexaoId is null
+            ? await seletorDeConexao.PadraoAsync(empresaId, null, null, cancellationToken)
+            : await db.ConexoesWhatsapp.AsNoTracking().FirstOrDefaultAsync(item => item.Id == conexaoId && item.EmpresaId == empresaId, cancellationToken)
+              ?? throw new AppException($"whatsapp #{conexaoId} not found");
+        return conexao.Situacao == SituacaoDaConexao.Conectada ? conexao.Id : throw new AppException(SeletorDeConexao.ErroConexaoNaoIniciada);
     }
 
     private async Task<Mensagem?> CitadaAsync(string? id, int empresaId, CancellationToken cancellationToken)

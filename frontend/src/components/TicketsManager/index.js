@@ -28,6 +28,8 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 import { AttendanceSettingsContext } from "../../context/Settings/AttendanceSettingsContext";
 import { Can } from "../Can";
 import usePermissions from "../../hooks/usePermissions";
+import useTicketTabRules from "../../hooks/useTicketTabRules";
+import { temVisaoTotal } from "../../helpers/ticketTabRules";
 import TicketsQueueSelect from "../TicketsQueueSelect";
 import TicketsWhatsappSelect from "../TicketsWhatsappSelect";
 import TicketsTagSelect from "../TicketsTagSelect";
@@ -191,6 +193,13 @@ const TicketsManager = () => {
   const [fila, setFila] = useState([]);
   const userQueueIds = user.queues.map((q) => q.id);
   const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds || []);
+  const { visibilidade } = useTicketTabRules();
+  const setoresDisponiveis = visibilidade?.setores ?? user.queues;
+  const setoresPadrao = useMemo(
+    () => (temVisaoTotal(visibilidade) ? (visibilidade.setores || []).map((s) => s.id) : user.queues.map((q) => q.id)),
+    [visibilidade, user.queues]
+  );
+  const setoresSincronizados = useRef(false);
   const [selectedWhatsappIds, setSelectedWhatsappIds] = useState(() => {
     try {
       const saved = localStorage.getItem("ticketsWhatsappFilter");
@@ -208,14 +217,22 @@ const TicketsManager = () => {
     (selectedWhatsappIds.length > 0 ? 1 : 0) +
     (selectedTagIds.length > 0 ? 1 : 0) +
     (selectedUserIds.length > 0 ? 1 : 0) +
-    (selectedQueueIds.length !== userQueueIds.length ? 1 : 0);
+    (selectedQueueIds.length !== setoresPadrao.length ? 1 : 0);
 
   const limparFiltros = () => {
     setSelectedWhatsappIds([]);
     setSelectedTagIds([]);
     setSelectedUserIds([]);
-    setSelectedQueueIds(userQueueIds);
+    setSelectedQueueIds(setoresPadrao);
   };
+
+  useEffect(() => {
+    if (!visibilidade || setoresSincronizados.current) return;
+    setoresSincronizados.current = true;
+    setSelectedQueueIds((atual) =>
+      JSON.stringify(atual) === JSON.stringify(setoresPadrao) ? atual : setoresPadrao
+    );
+  }, [visibilidade, setoresPadrao]);
 
   useEffect(() => {
     try {
@@ -424,7 +441,7 @@ const TicketsManager = () => {
         <TicketsQueueSelect
           style={{ width: "100%", marginTop: 0 }}
           selectedQueueIds={selectedQueueIds}
-          userQueues={user?.queues}
+          userQueues={setoresDisponiveis}
           onChange={(values) => setSelectedQueueIds(values)}
         />
         <Can permission="tickets:viewAll">
@@ -512,7 +529,7 @@ const TicketsManager = () => {
         {!buscando && aba === "groups" && (
           <TicketsList tab="groups" showAll={true} {...filtrosComuns} updateCount={contar("groups")} />
         )}
-        {!buscando && aba === "closed" && <TicketsList status="closed" showAll={true} {...filtrosComuns} />}
+        {!buscando && aba === "closed" && <TicketsList tab="closed" showAll={true} {...filtrosComuns} />}
         {buscando && <TicketsList searchParam={searchParam} showAll={true} {...filtrosComuns} />}
       </div>
     </div>

@@ -36,7 +36,7 @@ public sealed class FonteDoBanco(IUnmessDbContext db, int empresaId) : IFonteDeC
         Lembrar<IReadOnlyList<FilaVerificada>>("filas", async () =>
         {
             var filas = await db.Filas.AsNoTracking().Where(fila => fila.EmpresaId == empresaId)
-                .Select(fila => new { fila.Id, fila.Nome, fila.Padrao, Usuarios = fila.Usuarios.Count }).ToListAsync();
+                .Select(fila => new { fila.Id, fila.Nome, fila.Padrao, Usuarios = fila.Usuarios.Count(usuario => usuario.EmpresaId == empresaId) }).ToListAsync();
             var conexoes = await ConexoesAsync();
             return filas.Select(fila => new FilaVerificada(fila.Id, fila.Nome, fila.Padrao, fila.Usuarios,
                 conexoes.Where(conexao => conexao.Filas.Contains(fila.Id)).Select(conexao => conexao.Id).ToList())).ToList();
@@ -61,8 +61,8 @@ public sealed class FonteDoBanco(IUnmessDbContext db, int empresaId) : IFonteDeC
     public Task<IReadOnlyList<ConexaoVerificada>> ConexoesAsync() =>
         Lembrar<IReadOnlyList<ConexaoVerificada>>("conexoes", async () =>
             (await db.ConexoesWhatsapp.AsNoTracking().Where(item => item.EmpresaId == empresaId)
-                .Select(item => new { item.Id, item.Nome, item.Situacao, Filas = item.Filas.Select(fila => fila.Id).ToList() }).ToListAsync())
-            .Select(item => new ConexaoVerificada(item.Id, item.Nome, item.Situacao, item.Filas)).ToList());
+                .Select(item => new { item.Id, item.Nome, item.Situacao, item.MensagemDeSaudacao, Filas = item.Filas.Where(fila => fila.EmpresaId == empresaId).Select(fila => fila.Id).ToList() }).ToListAsync())
+            .Select(item => new ConexaoVerificada(item.Id, item.Nome, item.Situacao, item.MensagemDeSaudacao ?? string.Empty, item.Filas)).ToList());
 
     public Task<IReadOnlyList<ContaVerificada>> ContasFinanceirasAsync() =>
         Lembrar<IReadOnlyList<ContaVerificada>>("contas", async () =>

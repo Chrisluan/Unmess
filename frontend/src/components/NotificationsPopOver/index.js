@@ -15,6 +15,8 @@ import { ItemTrilho } from "../../layout/MainListItems";
 import TicketListItem from "../TicketListItem";
 import { i18n } from "../../translate/i18n";
 import useTickets from "../../hooks/useTickets";
+import useTicketTabRules from "../../hooks/useTicketTabRules";
+import { podeVerTicket } from "../../helpers/ticketTabRules";
 import { prepararSom, tocarClique, tocarParaMim } from "../../helpers/somDeNotificacao";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { AttendanceSettingsContext } from "../../context/Settings/AttendanceSettingsContext";
@@ -70,6 +72,9 @@ const NotificationsPopOver = () => {
 	const [, setDesktopNotifications] = useState([]);
 
 	const { tickets } = useTickets({ withUnreadMessages: "true" });
+	const { visibilidade } = useTicketTabRules();
+	const visibilidadeRef = useRef(visibilidade);
+	visibilidadeRef.current = visibilidade;
 
 	const historyRef = useRef(history);
 
@@ -141,7 +146,8 @@ const NotificationsPopOver = () => {
 			if (
 				data.action === "create" &&
 				!data.message.read &&
-				(data.ticket.userId === user?.id || !data.ticket.userId)
+				(data.ticket.userId === user?.id || !data.ticket.userId) &&
+				(!visibilidadeRef.current || podeVerTicket(data.ticket, visibilidadeRef.current))
 			) {
 				setNotifications(prevState => {
 					const ticketIndex = prevState.findIndex(t => t.id === data.ticket.id);

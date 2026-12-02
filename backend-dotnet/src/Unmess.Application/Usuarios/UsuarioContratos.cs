@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Unmess.Application.Usuarios;
@@ -73,7 +74,7 @@ public sealed record DadosDoUsuario
     [JsonPropertyName("password")] public string? Senha { get; init; }
     [JsonPropertyName("name")] public string? Nome { get; init; }
     [JsonPropertyName("queueIds")] public List<int>? FilaIds { get; init; }
-    [JsonPropertyName("whatsappId")] public int? ConexaoWhatsappId { get; init; }
+    [JsonPropertyName("whatsappId")] public JsonElement ConexaoWhatsappId { get; init; }
     [JsonPropertyName("roleId")] public int? CargoId { get; init; }
     [JsonPropertyName("maxSimultaneousTickets")] public int? MaximoDeTicketsSimultaneos { get; init; }
 }

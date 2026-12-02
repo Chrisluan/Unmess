@@ -21,11 +21,12 @@ export const matchesTabRule = (rule, ticket, { userId, queueIds }) => {
   if (rule.userId === "other" && (!ticket.userId || mesmoUsuario)) return false;
 
   if (rule.queueId === "mine") {
-    if (!ticket.queueId || queueIds.indexOf(ticket.queueId) === -1) return false;
+    if (!ticket.queueId) return false;
+    if (queueIds && queueIds.indexOf(ticket.queueId) === -1) return false;
   }
 
   if (rule.queueId === "mineOrNone") {
-    if (ticket.queueId && queueIds.indexOf(ticket.queueId) === -1) return false;
+    if (ticket.queueId && queueIds && queueIds.indexOf(ticket.queueId) === -1) return false;
   }
 
   if (rule.isGroup !== undefined && Boolean(ticket.isGroup) !== rule.isGroup) {
@@ -42,6 +43,37 @@ export const matchesTabRule = (rule, ticket, { userId, queueIds }) => {
   }
 
   return true;
+};
+
+const alcanca = (escopo, id) => {
+  if (!escopo) return false;
+  if (id === null || id === undefined) return true;
+  const numero = Number(id);
+  if ((escopo.negados || []).includes(numero)) return false;
+  return Boolean(escopo.irrestrito) || (escopo.ids || []).includes(numero);
+};
+
+export const temVisaoTotal = contexto =>
+  Boolean(contexto && (contexto.isSuper || contexto.viewAll));
+
+export const podeVerTicket = (ticket, contexto) => {
+  if (!ticket || !contexto) return false;
+  if (contexto.isSuper) return true;
+  if (!alcanca(contexto.connection, ticket.whatsappId)) return false;
+  if (contexto.viewAll) return true;
+  if (ticket.userId && String(ticket.userId) === String(contexto.userId)) return true;
+  if (ticket.queueId === null || ticket.queueId === undefined) return true;
+  if (ticket.isGroup || ticket.contact?.isKnown) return true;
+  return (contexto.queueIds || []).includes(Number(ticket.queueId));
+};
+
+export const setoresDoFiltro = (selectedQueueIds, contexto) => {
+  const pedidos = Array.isArray(selectedQueueIds) ? selectedQueueIds.map(Number) : null;
+  if (temVisaoTotal(contexto)) {
+    return pedidos && pedidos.length > 0 ? pedidos : undefined;
+  }
+  const meus = contexto?.queueIds || [];
+  return pedidos ? pedidos.filter(id => meus.includes(id)) : meus;
 };
 
 export default matchesTabRule;

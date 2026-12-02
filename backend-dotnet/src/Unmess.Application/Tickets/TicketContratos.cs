@@ -53,6 +53,16 @@ public sealed record TicketResposta(
     [property: JsonPropertyName("whatsapp")] ReferenciaSimples? Conexao,
     [property: JsonPropertyName("tags")] IReadOnlyList<ReferenciaComCor> Etiquetas)
 {
+    [JsonPropertyName("menuEnviadoEm")]
+    public DateTimeOffset? MenuEnviadoEm { get; init; }
+
+    [JsonPropertyName("menuTentativas")]
+    public int MenuTentativas { get; init; }
+
+    [JsonPropertyName("aviso")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Aviso { get; init; }
+
     public static TicketResposta De(Ticket ticket, bool comCamposDoContato = false) => new(
         ticket.Id,
         ticket.Situacao,
@@ -82,7 +92,11 @@ public sealed record TicketResposta(
         ticket.Usuario is { } usuario ? new ReferenciaSimples(usuario.Id, usuario.Nome) : null,
         ticket.Fila is { } fila ? new ReferenciaComCor(fila.Id, fila.Nome, fila.Cor) : null,
         ticket.ConexaoWhatsapp is { } conexao ? new ReferenciaSimples(conexao.Id, conexao.Nome) : null,
-        ticket.Etiquetas.OrderBy(etiqueta => etiqueta.Nome).Select(etiqueta => new ReferenciaComCor(etiqueta.Id, etiqueta.Nome, etiqueta.Cor)).ToList());
+        ticket.Etiquetas.OrderBy(etiqueta => etiqueta.Nome).Select(etiqueta => new ReferenciaComCor(etiqueta.Id, etiqueta.Nome, etiqueta.Cor)).ToList())
+    {
+        MenuEnviadoEm = ticket.MenuEnviadoEm,
+        MenuTentativas = ticket.MenuTentativas
+    };
 }
 
 public static class TicketConsultas

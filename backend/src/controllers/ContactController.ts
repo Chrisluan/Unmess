@@ -16,6 +16,7 @@ import AppError from "../errors/AppError";
 import GetContactService from "../services/ContactServices/GetContactService";
 import getCompanyId from "../helpers/GetCompanyId";
 import ListContactTicketsService from "../services/ContactServices/ListContactTicketsService";
+import { montarContextoDeVisibilidade } from "../helpers/permissions/visibilidadeDeTickets";
 
 type IndexQuery = {
   searchParam: string;
@@ -219,7 +220,8 @@ export const tickets = async (
 
   const contactTickets = await ListContactTicketsService(
     Number(contactId),
-    getCompanyId(req)
+    getCompanyId(req),
+    await montarContextoDeVisibilidade(req.user.id)
   );
 
   return res.status(200).json(contactTickets);

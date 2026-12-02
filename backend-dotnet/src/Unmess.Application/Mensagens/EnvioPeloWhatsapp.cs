@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Unmess.Application.Canais;
 using Unmess.Application.Common;
+using Unmess.Application.Tickets;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Mensagens;
 using Unmess.Domain.Tickets;
@@ -25,7 +26,7 @@ public sealed partial class EnvioPeloWhatsapp(
     IFileStorage arquivos,
     IConversorDeAudio conversorDeAudio,
     JanelaDeAtendimento janela,
-    Conexoes.SeletorDeConexao seletorDeConexao,
+    Setores.ResolvedorDeSetor setores,
     TimeProvider timeProvider,
     ILogger<EnvioPeloWhatsapp> logger)
 {
@@ -185,15 +186,16 @@ public sealed partial class EnvioPeloWhatsapp(
     {
         if (ticket.ConexaoWhatsappId is null && ticket.EmpresaId is { } empresaId)
         {
-            var conexao = await seletorDeConexao.PadraoAsync(empresaId, ticket.UsuarioId, null, cancellationToken);
+            var conexaoId = await setores.NumeroComContingenciaAsync(empresaId, ticket.FilaId, null, ticket.UsuarioId, cancellationToken);
+            await db.ExigirSemOutroAbertoAsync(ticket.ContatoId ?? 0, conexaoId, ticket.Id, cancellationToken);
             var rastreado = await db.Tickets.FindAsync([ticket.Id], cancellationToken);
             if (rastreado is not null)
             {
-                rastreado.ConexaoWhatsappId = conexao.Id;
+                rastreado.ConexaoWhatsappId = conexaoId;
                 await db.SaveChangesAsync(cancellationToken);
             }
-            ticket.ConexaoWhatsappId = conexao.Id;
-            logger.LogWarning("Ticket {TicketId} sem conexão religado à conexão {WhatsappId}", ticket.Id, conexao.Id);
+            ticket.ConexaoWhatsappId = conexaoId;
+            logger.LogWarning("Ticket {TicketId} sem conexão religado à conexão {WhatsappId}", ticket.Id, conexaoId);
         }
         return Sessao(ticket);
     }

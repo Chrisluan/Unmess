@@ -119,33 +119,61 @@ export const REGRAS: Regra[] = [
   },
   {
     id: "distribuicao-sem-atendente-na-fila-padrao",
-    titulo: "Distribuição automática com fila padrão vazia",
+    titulo: "Distribuição automática com setor padrão vazio",
     severidade: "bloqueia",
     gatilhos: ["configuracao", "fila"],
-    resolver: { rota: "/Queues", rotulo: "Pôr atendentes na fila" },
+    resolver: { rota: "/Queues", rotulo: "Pôr atendentes no setor" },
     verificar: async dados => {
       if (!ligado(await dados.configuracao("autoAssignTickets"))) return [];
       const padrao = (await dados.filas()).find(f => f.isDefault);
       if (!padrao || padrao.usuarios > 0) return [];
       return [
-        `A distribuição automática está ligada e toda conversa nova entra na fila padrão "${padrao.name}", que não tem nenhum atendente. Nenhuma conversa é distribuída.`
+        `A distribuição automática está ligada e as conversas dos números sem setor entram no setor padrão "${padrao.name}", que não tem nenhum atendente. Essas conversas não são distribuídas.`
       ];
     }
   },
   {
-    id: "fila-padrao-desliga-menu",
-    titulo: "Fila padrão impede o menu de filas",
+    id: "numero-com-varios-setores-sem-saudacao",
+    titulo: "Número com menu de setores sem saudação",
     severidade: "aviso",
-    gatilhos: ["fila", "conexao"],
-    resolver: { rota: "/Queues", rotulo: "Rever a fila padrão" },
-    verificar: async dados => {
-      const padrao = (await dados.filas()).find(f => f.isDefault);
-      if (!padrao) return [];
-      return (await dados.conexoes())
-        .filter(c => c.filas.length > 1)
+    gatilhos: ["conexao", "fila"],
+    resolver: { rota: AJUSTES("conexoes"), rotulo: "Escrever a saudação" },
+    verificar: async dados =>
+      (await dados.conexoes())
+        .filter(c => c.filas.length > 1 && !c.saudacao.trim())
         .map(
           c =>
-            `A conexão "${c.name}" tem ${c.filas.length} filas e saudação com menu, mas toda conversa nova já entra na fila padrão "${padrao.name}": o cliente nunca vê o menu.`
+            `O número "${c.name}" atende ${c.filas.length} setores e mostra o menu de setores ao cliente, mas está sem saudação: o menu chega sem nenhuma mensagem de abertura.`
+        )
+  },
+  {
+    id: "setor-sem-numero",
+    titulo: "Setor sem número",
+    severidade: "aviso",
+    gatilhos: ["fila", "conexao"],
+    resolver: { rota: AJUSTES("conexoes"), rotulo: "Escolher os setores dos números" },
+    verificar: async dados =>
+      (await dados.filas())
+        .filter(f => f.conexoes.length === 0)
+        .map(
+          f =>
+            `O setor "${f.name}" não é atendido por nenhum número: nenhuma conversa nova chega a ele, só por transferência.`
+        )
+  },
+  {
+    id: "numero-sem-setor-sem-padrao",
+    titulo: "Número sem setor e empresa sem setor padrão",
+    severidade: "aviso",
+    gatilhos: ["conexao", "fila"],
+    resolver: { rota: "/Queues", rotulo: "Escolher o setor padrão" },
+    verificar: async dados => {
+      const filas = await dados.filas();
+      if (filas.length === 0 || filas.some(f => f.isDefault)) return [];
+      return (await dados.conexoes())
+        .filter(c => c.filas.length === 0)
+        .map(
+          c =>
+            `O número "${c.name}" não atende nenhum setor e a empresa não tem setor padrão: as conversas que chegam por ele ficam sem setor.`
         );
     }
   },

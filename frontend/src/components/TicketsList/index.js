@@ -12,7 +12,12 @@ import SearchOffIcon from "@mui/icons-material/SearchOff";
 
 import useTickets from "../../hooks/useTickets";
 import useTicketTabRules from "../../hooks/useTicketTabRules";
-import { matchesTabRule } from "../../helpers/ticketTabRules";
+import {
+	matchesTabRule,
+	podeVerTicket,
+	setoresDoFiltro,
+	temVisaoTotal,
+} from "../../helpers/ticketTabRules";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
@@ -167,7 +172,7 @@ const reducer = (state, action) => {
 	const tagIdsKey = JSON.stringify(selectedTagIds);
 	const userIdsKey = JSON.stringify(selectedUserIds);
 
-	const { rules: tabRules, loaded: rulesLoaded } = useTicketTabRules();
+	const { rules: tabRules, visibilidade, loaded: rulesLoaded } = useTicketTabRules();
 
 	useEffect(() => {
 		dispatch({ type: "RESET" });
@@ -199,7 +204,7 @@ const reducer = (state, action) => {
 		// Sem a regra das abas em mãos não dá para julgar pertencimento, e um
 		// palpite errado aqui não é inofensivo: o tratamento de "update" abaixo
 		// remove da lista o ticket que não passa no teste. Melhor esperar.
-		if (tab && !rulesLoaded) return undefined;
+		if (!rulesLoaded) return undefined;
 
 		const socket = openSocket();
 
@@ -230,7 +235,10 @@ const reducer = (state, action) => {
 			return true;
 		};
 
+		const setoresFiltrados = setoresDoFiltro(selectedQueueIds, visibilidade);
+
 		const belongsToTab = ticket => {
+			if (!podeVerTicket(ticket, visibilidade)) return false;
 			if (!belongsToSelectedWhatsapp(ticket)) return false;
 			if (!belongsToSelectedTags(ticket)) return false;
 			if (!belongsToSelectedUser(ticket)) return false;
@@ -240,21 +248,23 @@ const reducer = (state, action) => {
 			if (tab && tabRules?.[tab]) {
 				return matchesTabRule(tabRules[tab], ticket, {
 					userId: user?.id,
-					queueIds: selectedQueueIds,
+					queueIds: setoresFiltrados,
 				});
 			}
 
-			// Fallback (aba "closed"/"search" ou uso antigo baseado só em status)
+			// Fallback (busca ou uso antigo baseado só em status)
+			if (status && ticket.status !== status) return false;
+
+			const verTodos = showAll && temVisaoTotal(visibilidade);
+			const mesmoUsuario = ticket.userId && String(ticket.userId) === String(user?.id);
+
 			return (
-				(!ticket.userId || ticket.userId === user?.id || showAll) &&
-				(!ticket.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1)
+				(verTodos || mesmoUsuario || ticket.status === "pending") &&
+				(!setoresFiltrados || !ticket.queueId || setoresFiltrados.indexOf(ticket.queueId) > -1)
 			);
 		};
 
 		const shouldUpdateTicket = ticket => !searchParam && belongsToTab(ticket);
-
-		const notBelongsToUserQueues = ticket =>
-			ticket.queueId && selectedQueueIds.indexOf(ticket.queueId) === -1;
 
 		socket.on("connect", () => {
 			if (status) {
@@ -310,7 +320,7 @@ const reducer = (state, action) => {
 			socket.disconnect();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [status, tab, searchParam, showAll, user, selectedQueueIds, whatsappIdsKey, tagIdsKey, userIdsKey, groups, tabRules, rulesLoaded]);
+	}, [status, tab, searchParam, showAll, user, selectedQueueIds, whatsappIdsKey, tagIdsKey, userIdsKey, groups, tabRules, visibilidade, rulesLoaded]);
 
 	useEffect(() => {
     if (typeof updateCount === "function") {

@@ -27,7 +27,7 @@ public sealed class SeletorDeConexao(IUnmessDbContext db)
         if (usuarioId is not null)
         {
             var doUsuario = await db.Usuarios.AsNoTracking()
-                .Where(usuario => usuario.Id == usuarioId)
+                .Where(usuario => usuario.Id == usuarioId && usuario.ConexaoWhatsapp!.EmpresaId == empresaId)
                 .Select(usuario => usuario.ConexaoWhatsapp)
                 .FirstOrDefaultAsync(cancellationToken);
             if (doUsuario?.Situacao == SituacaoDaConexao.Conectada)

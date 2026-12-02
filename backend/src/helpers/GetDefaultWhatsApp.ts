@@ -31,7 +31,7 @@ const GetDefaultWhatsApp = async (
   }
 
   if (userId) {
-    const whatsappByUser = await GetDefaultWhatsAppByUser(userId);
+    const whatsappByUser = await GetDefaultWhatsAppByUser(userId, companyId);
     if (whatsappByUser !== null) {
       return whatsappByUser;
     }

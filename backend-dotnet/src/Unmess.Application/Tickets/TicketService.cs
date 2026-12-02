@@ -9,6 +9,7 @@ using Unmess.Application.Conexoes;
 using Unmess.Application.Configuracoes;
 using Unmess.Application.Mensagens;
 using Unmess.Application.Permissoes;
+using Unmess.Application.Setores;
 using Unmess.Application.Usuarios;
 using Unmess.Domain.Tickets;
 
@@ -58,7 +59,27 @@ public sealed record SetorDeDestino(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Nome,
     [property: JsonPropertyName("color")] string Cor,
-    [property: JsonPropertyName("isDefault")] bool Padrao);
+    [property: JsonPropertyName("isDefault")] bool Padrao,
+    [property: JsonPropertyName("numeros")] IReadOnlyList<NumeroDeDestino> Numeros);
+
+public sealed record NumeroDeDestino(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Nome,
+    [property: JsonPropertyName("status")] string? Situacao,
+    [property: JsonPropertyName("isDefault")] bool Padrao)
+{
+    public static NumeroDeDestino De(Domain.Conexoes.ConexaoWhatsapp conexao) => new(conexao.Id, conexao.Nome, conexao.Situacao, conexao.Padrao);
+}
+
+public sealed record SetorDeInicio(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Nome,
+    [property: JsonPropertyName("color")] string Cor,
+    [property: JsonPropertyName("numeros")] IReadOnlyList<NumeroDeDestino> Numeros);
+
+public sealed record OpcoesDeInicio(
+    [property: JsonPropertyName("setores")] IReadOnlyList<SetorDeInicio> Setores,
+    [property: JsonPropertyName("numeros")] IReadOnlyList<NumeroDeDestino> Numeros);
 
 public sealed record SetorDoAtendente(
     [property: JsonPropertyName("id")] int Id,
@@ -70,6 +91,7 @@ public sealed record AtendenteDeDestino(
     [property: JsonPropertyName("name")] string Nome,
     [property: JsonPropertyName("online")] bool Online,
     [property: JsonPropertyName("lastSeenAt")] DateTimeOffset? VistoPorUltimoEm,
+    [property: JsonPropertyName("whatsappId")] int? ConexaoWhatsappId,
     [property: JsonPropertyName("emAtendimento")] int EmAtendimento,
     [property: JsonPropertyName("queues")] IReadOnlyList<SetorDoAtendente> Filas);
 
@@ -86,8 +108,8 @@ public sealed partial class TicketService(
     IUnmessDbContext db,
     IUsuarioAtual usuarioAtual,
     ResolvedorDePermissoes permissoes,
-    ResolvedorDeEscopos escopos,
-    SeletorDeConexao seletorDeConexao,
+    VisibilidadeDeTickets visibilidades,
+    ResolvedorDeSetor setores,
     LeitorDeConfiguracoes configuracoes,
     EnvioPeloWhatsapp envio,
     IRealtimePublisher realtime,
@@ -95,7 +117,7 @@ public sealed partial class TicketService(
     ILogger<TicketService> logger)
 {
     public const string ErroNaoEncontrado = "ERR_NO_TICKET_FOUND";
-    public const string ErroOutroTicketAberto = "ERR_OTHER_OPEN_TICKET";
+    public const string ErroOutroTicketAberto = TicketsAbertos.ErroOutroTicketAberto;
     public const string ErroSituacaoDeEncerramento = "ERR_CLOSING_STATUS_REQUIRED";
     public const string ErroEtiquetaInvalida = "ERR_INVALID_TAG";
     public const string ErroUsuarioNaoEncontrado = "ERR_NO_USER_FOUND";
@@ -112,21 +134,22 @@ public sealed partial class TicketService(
         var usuario = usuarioAtual.Exigir();
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         var usuarioId = usuario.Id;
-        var filas = Lista(filtros.QueueIds);
-        if (!await permissoes.PossuiAsync(usuarioId, "tickets:viewAll", cancellationToken))
-        {
-            var minhas = await FilasDoUsuarioAsync(usuarioId, cancellationToken);
-            filas = string.IsNullOrEmpty(filtros.QueueIds) ? minhas : filas.Where(minhas.Contains).ToList();
-        }
+        var visibilidade = await visibilidades.MontarAsync(usuarioId, cancellationToken);
+        var pedidas = Lista(filtros.QueueIds);
+        var filas = visibilidade.VisaoTotal
+            ? pedidas.Count > 0 ? pedidas : null
+            : string.IsNullOrEmpty(filtros.QueueIds) ? visibilidade.FilaIds.ToList() : pedidas.Where(visibilidade.FilaIds.Contains).ToList();
+        IQueryable<Ticket> NosSetores(IQueryable<Ticket> origem) =>
+            filas is null ? origem : origem.Where(ticket => ticket.FilaId == null || filas.Contains(ticket.FilaId.Value));
         var conexoes = Lista(filtros.WhatsappIds);
         var etiquetas = Lista(filtros.TagIds);
-        var atendentes = !string.IsNullOrEmpty(filtros.UserIds) && await permissoes.PossuiAsync(usuarioId, "tickets:viewAll", cancellationToken)
+        var atendentes = !string.IsNullOrEmpty(filtros.UserIds) && visibilidade.VisaoTotal
             ? Lista(filtros.UserIds)
             : [];
 
         var consulta = db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId);
         var regra = filtros.Tab is not null ? RegrasDasAbas.Todas.GetValueOrDefault(filtros.Tab) : null;
-        var filtroPorUsuario = filtros.ShowAll != "true" && regra is null;
+        var filtroPorUsuario = !(filtros.ShowAll == "true" && visibilidade.VisaoTotal) && regra is null;
 
         if (regra is not null)
         {
@@ -141,8 +164,8 @@ public sealed partial class TicketService(
             };
             consulta = regra.Setor switch
             {
-                "mine" => consulta.Where(ticket => ticket.FilaId != null && filas.Contains(ticket.FilaId.Value)),
-                "mineOrNone" => consulta.Where(ticket => ticket.FilaId == null || filas.Contains(ticket.FilaId.Value)),
+                "mine" => NosSetores(consulta).Where(ticket => ticket.FilaId != null),
+                "mineOrNone" => NosSetores(consulta),
                 _ => consulta
             };
             if (regra.EhGrupo is { } ehGrupo)
@@ -156,7 +179,7 @@ public sealed partial class TicketService(
         }
         else
         {
-            consulta = consulta.Where(ticket => ticket.FilaId == null || filas.Contains(ticket.FilaId.Value));
+            consulta = NosSetores(consulta);
             if (!string.IsNullOrEmpty(filtros.Status))
             {
                 consulta = consulta.Where(ticket => ticket.Situacao == filtros.Status);
@@ -188,33 +211,21 @@ public sealed partial class TicketService(
             var deslocamento = TimeSpan.FromHours(-3);
             var inicio = new DateTimeOffset(dia.ToDateTime(TimeOnly.MinValue), deslocamento);
             var fim = new DateTimeOffset(dia.ToDateTime(TimeOnly.MaxValue), deslocamento);
-            consulta = db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId && ticket.CriadoEm >= inicio && ticket.CriadoEm <= fim);
+            consulta = NosSetores(db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId && ticket.CriadoEm >= inicio && ticket.CriadoEm <= fim));
         }
 
         if (filtros.WithUnreadMessages == "true")
         {
-            var filasDoUsuario = await db.Usuarios.Where(item => item.Id == usuarioId).SelectMany(item => item.Filas.Select(fila => fila.Id)).ToListAsync(cancellationToken);
-            consulta = db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId &&
+            consulta = NosSetores(db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId &&
                 (ticket.UsuarioId == usuarioId || ticket.Situacao == SituacoesDoTicket.Pendente) &&
-                (ticket.FilaId == null || filasDoUsuario.Contains(ticket.FilaId.Value)) &&
-                ticket.MensagensNaoLidas > 0);
+                ticket.MensagensNaoLidas > 0));
         }
 
-        // O filtro da pessoa so restringe: a intersecao com o escopo vem sempre.
-        var escopoDeConexoes = await escopos.ResolverAsync(usuarioId, Escopos.Conexao, cancellationToken);
+        consulta = visibilidade.Restringir(consulta);
         if (conexoes.Count > 0)
         {
-            var permitidas = conexoes.Where(id => escopoDeConexoes.Alcanca(id)).ToList();
+            var permitidas = conexoes.Where(id => visibilidade.EhSuper || visibilidade.Conexao.Alcanca(id)).ToList();
             consulta = consulta.Where(ticket => ticket.ConexaoWhatsappId != null && permitidas.Contains(ticket.ConexaoWhatsappId.Value));
-        }
-        else if (!escopoDeConexoes.SemRestricao)
-        {
-            // Ticket sem conexao registrada continua passando, como no backend Node.
-            var negados = escopoDeConexoes.Negados.ToList();
-            var ids = escopoDeConexoes.Ids.ToList();
-            consulta = escopoDeConexoes.Irrestrito
-                ? consulta.Where(ticket => ticket.ConexaoWhatsappId == null || !negados.Contains(ticket.ConexaoWhatsappId.Value))
-                : consulta.Where(ticket => ticket.ConexaoWhatsappId == null || ids.Contains(ticket.ConexaoWhatsappId.Value));
         }
         if (atendentes.Count > 0)
         {
@@ -276,30 +287,19 @@ public sealed partial class TicketService(
             return;
         }
 
-        var acesso = await permissoes.ResolverAsync(solicitante.Id, cancellationToken);
-        if (acesso.EhSuper)
+        switch ((await visibilidades.MontarAsync(solicitante.Id, cancellationToken)).Bloqueio(ticket))
         {
-            return;
-        }
-        if (acesso.Escopos.GetValueOrDefault(Escopos.Conexao) is not { } escopo || !escopo.Alcanca(ticket.ConexaoWhatsappId))
-        {
-            throw AppException.Forbidden(ErroForaDaConexao);
-        }
-        if (acesso.Permissoes.Contains("tickets:viewAll") || ticket.UsuarioId == solicitante.Id || ticket.FilaId is null
-            || ticket.EhGrupo || ticket.Contato?.Conhecido == true)
-        {
-            return;
-        }
-        if (!(await FilasDoUsuarioAsync(solicitante.Id, cancellationToken)).Contains(ticket.FilaId.Value))
-        {
-            throw AppException.Forbidden();
+            case MotivoDeBloqueio.Conexao:
+                throw AppException.Forbidden(ErroForaDaConexao);
+            case MotivoDeBloqueio.Setor:
+                throw AppException.Forbidden();
         }
     }
 
     public async Task<DestinosDeTransferencia> DestinosDeTransferenciaAsync(CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var filas = await db.Filas.AsNoTracking().Where(fila => fila.EmpresaId == empresaId).OrderBy(fila => fila.Nome).ToListAsync(cancellationToken);
+        var filas = await db.Filas.AsNoTracking().Include(fila => fila.Conexoes).Where(fila => fila.EmpresaId == empresaId).OrderBy(fila => fila.Nome).ToListAsync(cancellationToken);
         var usuarios = await db.Usuarios.AsNoTracking().Include(usuario => usuario.Filas).Where(usuario => usuario.EmpresaId == empresaId)
             .OrderBy(usuario => usuario.Nome).ToListAsync(cancellationToken);
         var cargas = await db.Tickets.AsNoTracking().Where(ticket => ticket.EmpresaId == empresaId && ticket.Situacao == SituacoesDoTicket.Aberto && ticket.UsuarioId != null)
@@ -307,39 +307,49 @@ public sealed partial class TicketService(
             .ToDictionaryAsync(item => item.UsuarioId, item => item.Total, cancellationToken);
 
         return new DestinosDeTransferencia(
-            filas.Select(fila => new SetorDeDestino(fila.Id, fila.Nome, fila.Cor, fila.Padrao)).ToList(),
-            usuarios.Select(usuario => new AtendenteDeDestino(usuario.Id, usuario.Nome, usuario.Online, usuario.VistoPorUltimoEm,
+            filas.Select(fila => new SetorDeDestino(fila.Id, fila.Nome, fila.Cor, fila.Padrao,
+                fila.Conexoes.Where(conexao => conexao.EmpresaId == empresaId).OrderBy(conexao => conexao.Id).Select(NumeroDeDestino.De).ToList())).ToList(),
+            usuarios.Select(usuario => new AtendenteDeDestino(usuario.Id, usuario.Nome, usuario.Online, usuario.VistoPorUltimoEm, usuario.ConexaoWhatsappId,
                 cargas.GetValueOrDefault(usuario.Id),
                 usuario.Filas.Select(fila => new SetorDoAtendente(fila.Id, fila.Nome, fila.Cor)).ToList())).ToList());
     }
 
-    private async Task<List<int>> FilasDoUsuarioAsync(int usuarioId, CancellationToken cancellationToken) =>
-        await db.Usuarios.Where(item => item.Id == usuarioId).SelectMany(item => item.Filas.Select(fila => fila.Id)).ToListAsync(cancellationToken);
+    public async Task<OpcoesDeInicio> OpcoesDeInicioAsync(CancellationToken cancellationToken)
+    {
+        var empresaId = usuarioAtual.EmpresaIdObrigatoria();
+        var visibilidade = await visibilidades.MontarAsync(usuarioAtual.Exigir().Id, cancellationToken);
+        var filas = await db.Filas.AsNoTracking().Include(fila => fila.Conexoes)
+            .Where(fila => fila.EmpresaId == empresaId && (visibilidade.VisaoTotal || visibilidade.FilaIds.Contains(fila.Id)))
+            .OrderBy(fila => fila.Nome).ThenBy(fila => fila.Id).ToListAsync(cancellationToken);
+        var conexoes = await db.ConexoesWhatsapp.AsNoTracking().Where(conexao => conexao.EmpresaId == empresaId)
+            .OrderBy(conexao => conexao.Nome).ThenBy(conexao => conexao.Id).ToListAsync(cancellationToken);
+        var numeros = conexoes.Where(conexao => visibilidade.EhSuper || visibilidade.Conexao.Alcanca(conexao.Id)).Select(NumeroDeDestino.De).ToList();
+        return new OpcoesDeInicio(
+            filas.Select(fila => new SetorDeInicio(fila.Id, fila.Nome, fila.Cor, numeros.Where(numero => fila.Conexoes.Any(conexao => conexao.Id == numero.Id)).ToList())).ToList(),
+            numeros);
+    }
 
     public async Task<TicketResposta> CriarAsync(DadosDoTicket dados, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         var usuarioId = Inteiro(dados.UsuarioId);
-        var ticket = await CriarParaContatoAsync(dados.ContatoId ?? 0, dados.Situacao ?? SituacoesDoTicket.Pendente, usuarioId, Inteiro(dados.FilaId),
-            dados.FilaId.ValueKind != JsonValueKind.Undefined, dados.ConexaoWhatsappId, empresaId, cancellationToken);
+        var ticket = await CriarParaContatoAsync(dados.ContatoId ?? 0, dados.Situacao ?? SituacoesDoTicket.Pendente, usuarioId, Positivo(Inteiro(dados.FilaId)), Positivo(dados.ConexaoWhatsappId), empresaId, cancellationToken);
         var resposta = TicketResposta.De(ticket);
         await realtime.ToRoomsAsync([RealtimeRooms.Company(empresaId), RealtimeRooms.Status(empresaId, ticket.Situacao)], "ticket",
             new { action = "update", ticket = resposta }, cancellationToken);
         return resposta;
     }
 
-    public async Task<Ticket> CriarParaContatoAsync(int contatoId, string situacao, int? usuarioId, int? filaId, bool filaInformada, int? conexaoId, int empresaId, CancellationToken cancellationToken)
+    public async Task<Ticket> CriarParaContatoAsync(int contatoId, string situacao, int? usuarioId, int? filaId, int? conexaoId, int empresaId, CancellationToken cancellationToken)
     {
-        var conexao = await seletorDeConexao.PadraoAsync(empresaId, usuarioId, conexaoId, cancellationToken);
-        await ExigirSemOutroAbertoAsync(contatoId, conexao.Id, cancellationToken);
+        var setoresDoAtendente = await db.Usuarios.AsNoTracking().Where(usuario => usuario.Id == usuarioId && usuario.EmpresaId == empresaId)
+            .Select(usuario => usuario.Filas.Where(fila => fila.EmpresaId == empresaId).Select(fila => fila.Id).ToList())
+            .FirstOrDefaultAsync(cancellationToken) ?? throw AppException.NotFound(ErroUsuarioNaoEncontrado);
         var contato = await db.Contatos.AsNoTracking().FirstOrDefaultAsync(item => item.Id == contatoId && item.EmpresaId == empresaId, cancellationToken)
                       ?? throw AppException.NotFound("ERR_NO_CONTACT_FOUND");
-
-        if (!filaInformada && usuarioId is not null)
-        {
-            var filasDoUsuario = await db.Usuarios.Where(item => item.Id == usuarioId).SelectMany(item => item.Filas.Select(fila => fila.Id)).ToListAsync(cancellationToken);
-            filaId = filasDoUsuario.Count == 1 ? filasDoUsuario[0] : null;
-        }
+        var setorId = await SetorDoNovoTicketAsync(empresaId, setoresDoAtendente, filaId, conexaoId, cancellationToken);
+        var numeroId = await setores.NumeroComContingenciaAsync(empresaId, setorId, conexaoId, usuarioId, cancellationToken);
+        await db.ExigirSemOutroAbertoAsync(contatoId, numeroId, null, cancellationToken);
 
         var ticket = new Ticket
         {
@@ -347,13 +357,32 @@ public sealed partial class TicketService(
             Situacao = situacao,
             EhGrupo = contato.EhGrupo,
             UsuarioId = usuarioId,
-            FilaId = filaId,
+            FilaId = setorId,
             EmpresaId = empresaId,
-            ConexaoWhatsappId = conexao.Id
+            ConexaoWhatsappId = numeroId,
+            SaudacaoEnviada = true
         };
         db.Tickets.Add(ticket);
         await db.SaveChangesAsync(cancellationToken);
         return await CarregarAsync(ticket.Id, null, cancellationToken);
+    }
+
+    private async Task<int?> SetorDoNovoTicketAsync(int empresaId, List<int> setoresDoAtendente, int? filaId, int? conexaoId, CancellationToken cancellationToken)
+    {
+        if (filaId is not null)
+        {
+            return await db.Filas.AnyAsync(fila => fila.Id == filaId && fila.EmpresaId == empresaId, cancellationToken)
+                ? filaId
+                : throw AppException.NotFound(ErroFilaNaoEncontrada);
+        }
+
+        int? unico = setoresDoAtendente.Count == 1 ? setoresDoAtendente[0] : null;
+        if (conexaoId is { } numeroId)
+        {
+            var entrada = await setores.EntradaAsync(numeroId, empresaId, false, cancellationToken);
+            return entrada.FilaId ?? (entrada.SetoresDoNumero.Any(setor => setor.Id == unico) ? unico : null);
+        }
+        return unico ?? await setores.SetorPadraoAsync(empresaId, cancellationToken);
     }
 
     public async Task<TicketResposta> AtualizarPelaRotaAsync(int id, DadosDoTicket dados, CancellationToken cancellationToken)
@@ -365,7 +394,7 @@ public sealed partial class TicketService(
             await CarregarAsync(id, empresaId, cancellationToken);
             throw AppException.Forbidden();
         }
-        var ticket = await AtualizarAsync(id, dados, empresaId, dados.EhTransferencia == true, cancellationToken, ator.Id);
+        var (ticket, aviso) = await AtualizarAsync(id, dados, empresaId, dados.EhTransferencia == true, cancellationToken, ator.Id);
         if (ticket.Situacao == SituacoesDoTicket.Encerrado && ticket.ConexaoWhatsappId is { } conexaoId)
         {
             var despedida = await db.ConexoesWhatsapp.AsNoTracking().Where(conexao => conexao.Id == conexaoId)
@@ -384,10 +413,10 @@ public sealed partial class TicketService(
             }
         }
 
-        return TicketResposta.De(ticket, comCamposDoContato: true);
+        return TicketResposta.De(ticket, comCamposDoContato: true) with { Aviso = aviso };
     }
 
-    public async Task<Ticket> AtualizarAsync(int id, DadosDoTicket dados, int? empresaId, bool ehTransferencia, CancellationToken cancellationToken, int? atorId = null)
+    public async Task<(Ticket Ticket, string? Aviso)> AtualizarAsync(int id, DadosDoTicket dados, int? empresaId, bool ehTransferencia, CancellationToken cancellationToken, int? atorId = null)
     {
         var usuarioInformado = dados.UsuarioId.ValueKind != JsonValueKind.Undefined;
         var usuarioId = Inteiro(dados.UsuarioId);
@@ -413,19 +442,26 @@ public sealed partial class TicketService(
         {
             throw AppException.NotFound(ErroFilaNaoEncontrada);
         }
-        await MarcarMensagensComoLidasAsync(ticket, cancellationToken);
-
-        if (dados.ConexaoWhatsappId is { } novaConexao && ticket.ConexaoWhatsappId != novaConexao)
-        {
-            await ExigirSemOutroAbertoAsync(ticket.ContatoId ?? 0, novaConexao, cancellationToken);
-        }
-
         var situacaoAnterior = ticket.Situacao;
         var usuarioAnterior = ticket.Usuario?.Id;
         var filaAnterior = ticket.FilaId;
-        if (situacaoAnterior == SituacoesDoTicket.Encerrado)
+        var empresaDona = ticket.EmpresaId ?? 0;
+        var setorMudou = filaId is > 0 && filaId != filaAnterior;
+        var numeroExplicito = Positivo(dados.ConexaoWhatsappId) is { } pedido && pedido != ticket.ConexaoWhatsappId ? pedido : (int?)null;
+        var numeroFinal = ticket.ConexaoWhatsappId;
+        string? aviso = null;
+        if (numeroExplicito is not null || setorMudou)
         {
-            await ExigirSemOutroAbertoAsync(ticket.ContatoId ?? 0, ticket.ConexaoWhatsappId ?? 0, cancellationToken);
+            var resolvido = await setores.NumeroAsync(empresaDona, filaInformada ? filaId : filaAnterior, ModoDeEscolha.Transferencia,
+                ticket.ConexaoWhatsappId, numeroExplicito, usuarioId ?? ticket.UsuarioId, cancellationToken);
+            numeroFinal = resolvido.ConexaoId;
+            aviso = resolvido.Aviso;
+        }
+
+        var numeroMudou = numeroFinal is not null && numeroFinal != ticket.ConexaoWhatsappId;
+        if (numeroMudou || situacaoAnterior == SituacoesDoTicket.Encerrado)
+        {
+            await db.ExigirSemOutroAbertoAsync(ticket.ContatoId ?? 0, numeroFinal ?? 0, ticket.Id, cancellationToken);
         }
 
         if (dados.Situacao == SituacoesDoTicket.Encerrado && situacaoAnterior != SituacoesDoTicket.Encerrado && ticket.EmpresaId is { } empresaDoTicket)
@@ -448,14 +484,18 @@ public sealed partial class TicketService(
             }
         }
 
-        var filaResultante = filaInformada ? filaId : filaAnterior;
-        if (filaResultante is null && empresaId is not null)
+        await MarcarMensagensComoLidasAsync(ticket, cancellationToken);
+
+        var ficaraFechado = (dados.Situacao ?? situacaoAnterior) == SituacoesDoTicket.Encerrado;
+        if ((filaInformada ? filaId : filaAnterior) is null && !ficaraFechado)
         {
-            var padrao = await db.Filas.AsNoTracking().Where(fila => fila.Padrao && fila.EmpresaId == empresaId).Select(fila => (int?)fila.Id).FirstOrDefaultAsync(cancellationToken);
-            if (padrao is not null)
+            var alternativa = numeroFinal is { } numeroDoTicket
+                ? (await setores.EntradaAsync(numeroDoTicket, empresaDona, false, cancellationToken)).FilaId
+                : await setores.SetorPadraoAsync(empresaDona, cancellationToken);
+            if (alternativa is not null)
             {
                 filaInformada = true;
-                filaId = padrao;
+                filaId = alternativa;
             }
         }
 
@@ -483,9 +523,13 @@ public sealed partial class TicketService(
             ticket.UsuarioId = null;
             ticket.FilaId = null;
         }
-        if (dados.ConexaoWhatsappId is { } conexaoId)
+        if (numeroMudou)
         {
-            ticket.ConexaoWhatsappId = conexaoId;
+            ticket.ConexaoWhatsappId = numeroFinal;
+        }
+        if (usuarioId is > 0 || (setorMudou && ehTransferencia))
+        {
+            ticket.SaudacaoEnviada = true;
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -516,7 +560,7 @@ public sealed partial class TicketService(
             ? new { deUsuarioId = usuarioAnterior, paraUsuarioId = ticket.UsuarioId, paraSetorId = ticket.FilaId, porUsuarioId = atorId }
             : null;
         await AvisarAtualizacaoAsync(ticket, situacaoAnterior, usuarioAnterior, cancellationToken, transferencia);
-        return ticket;
+        return (ticket, aviso);
     }
 
     public async Task AvisarAtualizacaoAsync(Ticket ticket, string situacaoAnterior, int? usuarioAnterior, CancellationToken cancellationToken, object? transferencia = null)
@@ -603,14 +647,7 @@ public sealed partial class TicketService(
         }
     }
 
-    private async Task ExigirSemOutroAbertoAsync(int contatoId, int conexaoId, CancellationToken cancellationToken)
-    {
-        if (await db.Tickets.AnyAsync(ticket => ticket.ContatoId == contatoId && ticket.ConexaoWhatsappId == conexaoId &&
-                                                (ticket.Situacao == SituacoesDoTicket.Aberto || ticket.Situacao == SituacoesDoTicket.Pendente), cancellationToken))
-        {
-            throw new AppException(ErroOutroTicketAberto);
-        }
-    }
+    private static int? Positivo(int? valor) => valor is > 0 ? valor : null;
 
     private static List<int> Lista(string? json)
     {

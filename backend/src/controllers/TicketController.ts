@@ -19,12 +19,16 @@ import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 import getCompanyId from "../helpers/GetCompanyId";
 import { TAB_RULES } from "../helpers/TicketTabRules";
 import { usuarioPode } from "../helpers/permissions/resolve";
-import { escopoDaRequisicao } from "../helpers/permissions/escopoDaRequisicao";
 import { garantirAcessoAoTicket } from "../helpers/permissions/acessoAoTicket";
+import {
+  montarContextoDeVisibilidade,
+  temVisaoTotal
+} from "../helpers/permissions/visibilidadeDeTickets";
 import AppError from "../errors/AppError";
-import UserQueue from "../models/UserQueue";
+import Queue from "../models/Queue";
 import CreateInternalNoteService from "../services/MessageServices/CreateInternalNoteService";
 import ListarDestinosDeTransferenciaService from "../services/TicketServices/ListarDestinosDeTransferenciaService";
+import ListarOpcoesDeInicioService from "../services/TicketServices/ListarOpcoesDeInicioService";
 import { logger } from "../utils/logger";
 
 type IndexQuery = {
@@ -45,9 +49,9 @@ type IndexQuery = {
 interface TicketData {
   contactId: number;
   status: string;
-  queueId: number;
+  queueId?: number | null;
   userId: number;
-  whatsappId?: number;
+  whatsappId?: number | null;
   removeUser?: boolean;
   removeQueue?: boolean;
 }
@@ -58,10 +62,33 @@ interface TicketData {
  * atualizar quando as duas divergiram.
  */
 export const tabRules = async (
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<Response> => {
-  return res.status(200).json(TAB_RULES);
+  const contexto = await montarContextoDeVisibilidade(req.user.id);
+
+  const setores = await Queue.findAll({
+    where: temVisaoTotal(contexto)
+      ? { companyId: getCompanyId(req) }
+      : { companyId: getCompanyId(req), id: contexto.queueIds },
+    attributes: ["id", "name", "color"],
+    order: [
+      ["name", "ASC"],
+      ["id", "ASC"]
+    ]
+  });
+
+  return res.status(200).json({
+    ...TAB_RULES,
+    visibilidade: {
+      viewAll: contexto.viewAll,
+      isSuper: contexto.isSuper,
+      userId: contexto.userId,
+      queueIds: contexto.queueIds,
+      connection: contexto.connection,
+      setores
+    }
+  });
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -83,30 +110,26 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const userId = req.user.id;
   const companyId = getCompanyId(req);
 
-  let queueIds: number[] = [];
+  const visibilidade = await montarContextoDeVisibilidade(userId);
+  const visaoTotal = temVisaoTotal(visibilidade);
+
+  let queueIds: number[] | undefined;
   let whatsappIds: number[] = [];
   let tagIds: number[] = [];
   let userIds: number[] = [];
 
-  if (queueIdsStringified) {
-    queueIds = JSON.parse(queueIdsStringified);
-  }
+  const pedidos: number[] = queueIdsStringified
+    ? JSON.parse(queueIdsStringified).map(Number)
+    : [];
 
   // As filas que chegam na query são pedido da tela, não direito da pessoa:
   // sem `tickets:viewAll` elas são cortadas para as filas que ela realmente
   // tem. Antes bastava mandar outros ids na URL para listar as conversas de
   // um setor alheio.
-  if (!(await usuarioPode(Number(userId), "tickets:viewAll"))) {
-    const minhas = (
-      await UserQueue.findAll({
-        where: { userId: Number(userId) },
-        attributes: ["queueId"]
-      })
-    ).map(f => f.queueId);
-
-    queueIds = queueIdsStringified
-      ? queueIds.filter(id => minhas.includes(Number(id)))
-      : minhas;
+  if (visaoTotal) {
+    queueIds = pedidos.length > 0 ? pedidos : undefined;
+  } else if (queueIdsStringified) {
+    queueIds = pedidos.filter(id => visibilidade.queueIds.includes(id));
   }
 
   if (whatsappIdsStringified) {
@@ -120,19 +143,12 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   // Filtrar por atendente é visão de supervisão: só quem pode ver todas as
   // conversas escolhe de quem são. Para os demais o parâmetro é ignorado em
   // silêncio — a lista continua sendo a que eles já teriam.
-  if (userIdsStringified) {
-    const podeFiltrarPorAtendente = await usuarioPode(
-      Number(userId),
-      "tickets:viewAll"
-    );
-
-    if (podeFiltrarPorAtendente) {
-      userIds = JSON.parse(userIdsStringified);
-    }
+  if (userIdsStringified && visaoTotal) {
+    userIds = JSON.parse(userIdsStringified);
   }
 
   const { tickets, count, hasMore } = await ListTicketsService({
-    escopoDeConexoes: await escopoDaRequisicao(req, "connection"),
+    visibilidade,
     searchParam,
     pageNumber,
     status,
@@ -226,6 +242,18 @@ export const destinosDeTransferencia = async (
   return res.status(200).json(destinos);
 };
 
+export const opcoesDeInicio = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const opcoes = await ListarOpcoesDeInicioService({
+    userId: Number(req.user.id),
+    companyId: getCompanyId(req)
+  });
+
+  return res.status(200).json(opcoes);
+};
+
 export const update = async (
   req: Request,
   res: Response
@@ -257,7 +285,7 @@ export const update = async (
     }
   }
 
-  const { ticket } = await UpdateTicketService({
+  const { ticket, aviso } = await UpdateTicketService({
     ticketData,
     ticketId,
     companyId: getCompanyId(req),
@@ -302,7 +330,9 @@ export const update = async (
     }
   }
 
-  return res.status(200).json(ticket);
+  return res
+    .status(200)
+    .json(aviso ? { ...ticket.toJSON(), aviso } : ticket);
 };
 
 export const remove = async (

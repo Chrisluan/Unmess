@@ -4,6 +4,9 @@ import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import Queue from "../../models/Queue";
 import { GetSettingBoolean } from "../../helpers/GetSetting";
+import { carregarSetoresDoNumero } from "../../helpers/setores/carregar";
+import { resolverAcessoDoUsuario } from "../../helpers/permissions/resolve";
+import { alcanca } from "../../helpers/permissions/escopos";
 import { logger } from "../../utils/logger";
 
 interface Candidate {
@@ -17,10 +20,13 @@ interface Candidate {
  *
  * Regras, nesta ordem:
  * 1. Só roda se a configuração `autoAssignTickets` estiver habilitada.
- * 2. Candidatos = usuários da empresa, online, que pertencem à fila do ticket
- *    (ou qualquer usuário online da empresa, se o ticket não tem fila).
- * 3. Descarta quem já atingiu `maxSimultaneousTickets` (0 = ilimitado).
- * 4. Escolhe quem tem menos chats abertos; empate resolve pelo atendente que
+ * 2. Ticket sem setor só é distribuído se o número dele não atende setor
+ *    nenhum; com setores no número, ele espera o setor ser definido.
+ * 3. Candidatos = usuários da empresa, online, que pertencem ao setor do
+ *    ticket (ou qualquer usuário online da empresa, se o ticket não tem
+ *    setor) e cujo escopo de conexão alcança o número do ticket.
+ * 4. Descarta quem já atingiu `maxSimultaneousTickets` (0 = ilimitado).
+ * 5. Escolhe quem tem menos chats abertos; empate resolve pelo atendente que
  *    recebeu um chat há mais tempo (rodízio real, não sempre o mesmo).
  *
  * Retorna o ticket atualizado, ou o próprio ticket inalterado se não houver
@@ -37,6 +43,14 @@ const AutoAssignTicketService = async (ticket: Ticket): Promise<Ticket> => {
   );
 
   if (!enabled) return ticket;
+
+  if (!ticket.queueId && ticket.whatsappId) {
+    const setoresDoNumero = await carregarSetoresDoNumero(ticket.whatsappId);
+    const daEmpresa = setoresDoNumero.filter(
+      setor => setor.companyId === ticket.companyId
+    );
+    if (daEmpresa.length > 0) return ticket;
+  }
 
   const userInclude = ticket.queueId
     ? [
@@ -69,6 +83,12 @@ const AutoAssignTicketService = async (ticket: Ticket): Promise<Ticket> => {
 
   for (const user of candidates) {
     // eslint-disable-next-line no-await-in-loop
+    const acesso = await resolverAcessoDoUsuario(user.id);
+    if (!acesso.isSuper && !alcanca(acesso.scopes.connection, ticket.whatsappId)) {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop
     const openTickets = await Ticket.count({
       where: {
         userId: user.id,
@@ -98,7 +118,7 @@ const AutoAssignTicketService = async (ticket: Ticket): Promise<Ticket> => {
 
   if (scored.length === 0) {
     logger.info(
-      `AutoAssign: todos os atendentes atingiram o limite para o ticket ${ticket.id}.`
+      `AutoAssign: nenhum atendente dentro do limite e do escopo de conexão para o ticket ${ticket.id}.`
     );
     return ticket;
   }

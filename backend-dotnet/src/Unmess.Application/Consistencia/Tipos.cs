@@ -45,7 +45,7 @@ public sealed record QuadroVerificado(int Id, string Nome, bool FunilDeVendas);
 
 public sealed record EtapaVerificada(int Id, string Nome, int? QuadroId, string Tipo, bool Inicial, bool Final, bool Ganho, bool Ativa, int? QuadroDestinoId, int? EtapaDestinoId);
 
-public sealed record ConexaoVerificada(int Id, string Nome, string? Situacao, IReadOnlyList<int> Filas);
+public sealed record ConexaoVerificada(int Id, string Nome, string? Situacao, string Saudacao, IReadOnlyList<int> Filas);
 
 public sealed record ContaVerificada(int Id, string Nome, string Tipo, bool Ativa);
 

@@ -4,7 +4,8 @@ Depois da virada ficam duas peças de servidor: o backend .NET, na porta em que 
 
 ## Antes de marcar a data
 
-- [ ] **Alterações de Node fora desta branch.** O .NET foi portado do Node que está em `backend/` aqui. Qualquer mudança feita depois em outro lugar (inclusive não commitada) precisa ser portada ou descartada de propósito.
+- [ ] **Alterações de Node fora desta branch.** A reforma dos setores (menu na entrada, números por setor, visibilidade), que estava só na pasta da branch `dev`, já foi trazida e portada. O que for alterado no Node depois disso precisa ser portado ou descartado de propósito.
+- [ ] **Migration `20261129100000-menu-de-setores-no-ticket`.** O .NET lê as colunas novas de `Tickets`: rodar as migrations do Sequelize no banco de produção, depois do backup e antes de subir o .NET.
 - [ ] **Não levar esta branch para `production` antes da troca dos serviços.** `scripts/atualizar-producao.js` publica sozinho o que chega nessa branch e só sabe compilar e reiniciar o Node. Desligue a atualização automática antes e adapte o script depois.
 - [ ] Validar na tela, com dados de teste: atendimento, CRM, financeiro, PDV, chat e rádio com microfone.
 - [ ] Testar o gateway em modo `baileys` com um número de teste, ida e volta, com texto, áudio, imagem e figurinha.
@@ -32,7 +33,7 @@ O gateway usa as variáveis de `docs/deploy.md`, com `GATEWAY_CORE_WEBHOOK_URL` 
 2. Publicar o backend: `dotnet publish backend-dotnet/src/Unmess.Api -c Release -r win-x64 --self-contained -o publicado/backend-dotnet`.
 3. Conferir o ambiente sem subir: `.\scripts\iniciar-dotnet.ps1 -Conferir`.
 4. Gerar o frontend novo (`npm ci` e `npx vite build` em `frontend/`).
-5. Parar o serviço do Node. Dois backends no mesmo banco fechariam tickets e bloqueariam empresas em dobro, e o número ficaria conectado em dois lugares.
+5. Parar o serviço do Node. Dois backends no mesmo banco fechariam tickets e bloqueariam empresas em dobro, e o número ficaria conectado em dois lugares. Com ele parado, rodar as migrations do Sequelize em `backend/` (`npm run db:migrate`).
 6. Subir o gateway e depois o .NET (`scripts/iniciar-dotnet.ps1`, como serviço NSSM no lugar do Node). Esperar `/health/ready` responder 200.
 7. Trocar o `frontend/build` e reiniciar o serviço do frontend.
 8. Parear cada número por QR na tela de conexões. As sessões do whaileys não são reaproveitadas pelo gateway.
@@ -40,7 +41,7 @@ O gateway usa as variáveis de `docs/deploy.md`, com `GATEWAY_CORE_WEBHOOK_URL` 
 
 ## Voltar atrás
 
-Parar o .NET e o gateway, devolver o `frontend/build` guardado e religar o serviço do Node. O banco é o mesmo e o .NET não altera o schema, então não há o que desfazer nele. Os números precisam ser pareados de novo no Node só se a sessão antiga tiver sido encerrada no celular.
+Parar o .NET e o gateway, devolver o `frontend/build` guardado e religar o serviço do Node. O banco é o mesmo e a migration só acrescenta colunas em `Tickets`, então não há o que desfazer nele. Os números precisam ser pareados de novo no Node só se a sessão antiga tiver sido encerrada no celular.
 
 ## Depois
 

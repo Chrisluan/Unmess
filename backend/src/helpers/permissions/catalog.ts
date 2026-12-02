@@ -57,7 +57,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
     acoes: {
       view: {
         label: "Abrir o módulo e ver as conversas",
-        descricao: "Vê apenas as conversas das próprias filas e as atribuídas a si.",
+        descricao: "Vê apenas as conversas dos próprios setores, as que estão sem setor e as atribuídas a si.",
         nivel: "ver"
       },
       create: {
@@ -73,7 +73,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
         requer: ["tickets:view"]
       },
       transfer: {
-        label: "Transferir para outra fila ou pessoa",
+        label: "Transferir para outro setor ou pessoa",
         descricao: "Tira a conversa de quem está atendendo e passa adiante.",
         nivel: "operar",
         requer: ["tickets:view"]
@@ -81,7 +81,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
       viewAll: {
         label: "Ver as conversas de todo mundo",
         descricao:
-          "Ignora o limite de filas e enxerga o atendimento de toda a empresa. É a diferença entre atender e supervisionar.",
+          "Ignora o limite de setores e enxerga o atendimento de toda a empresa. É a diferença entre atender e supervisionar.",
         nivel: "gerenciar",
         requer: ["tickets:view"]
       },
@@ -497,33 +497,33 @@ export const MODULES: Record<string, ModuloDePermissao> = {
     }
   },
 
-  // ── Filas ─────────────────────────────────────────────────────────────────
+  // ── Setores ───────────────────────────────────────────────────────────────
   queues: {
-    label: "Filas",
+    label: "Setores",
     descricao: "Setores para os quais o atendimento é distribuído.",
     icone: "AccountTreeOutlined",
     ordem: 10,
     acoes: {
       view: {
-        label: "Ver as filas",
+        label: "Ver os setores",
         descricao: "Consulta os setores existentes e suas mensagens automáticas.",
         nivel: "ver"
       },
       create: {
-        label: "Criar fila",
+        label: "Criar setor",
         descricao: "Abre um setor novo de atendimento.",
         nivel: "gerenciar",
         requer: ["queues:view"]
       },
       edit: {
-        label: "Editar fila",
+        label: "Editar setor",
         descricao: "Muda nome, cor e a saudação automática enviada ao cliente.",
         nivel: "gerenciar",
         requer: ["queues:view"]
       },
       delete: {
-        label: "Excluir fila",
-        descricao: "Remove o setor. As conversas dele ficam sem fila.",
+        label: "Excluir setor",
+        descricao: "Remove o setor. As conversas abertas dele passam para o setor escolhido, para o setor padrão ou ficam sem setor.",
         nivel: "gerenciar",
         requer: ["queues:view"]
       }
@@ -557,7 +557,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
       },
       edit: {
         label: "Editar conexão",
-        descricao: "Muda nome, filas atendidas e mensagens automáticas do número.",
+        descricao: "Muda nome, setores atendidos e mensagens automáticas do número.",
         nivel: "gerenciar",
         requer: ["connections:view"]
       },
@@ -594,7 +594,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
     acoes: {
       view: {
         label: "Ver a equipe",
-        descricao: "Lista quem tem acesso, com fila e cargo de cada pessoa.",
+        descricao: "Lista quem tem acesso, com setor e cargo de cada pessoa.",
         nivel: "ver"
       },
       create: {
@@ -606,7 +606,7 @@ export const MODULES: Record<string, ModuloDePermissao> = {
       edit: {
         label: "Editar dados da pessoa",
         descricao:
-          "Nome, e-mail, senha, filas e limite de atendimentos. Não inclui mexer em cargo nem em permissão.",
+          "Nome, e-mail, senha, setores e limite de atendimentos. Não inclui mexer em cargo nem em permissão.",
         nivel: "gerenciar",
         requer: ["users:view"]
       },

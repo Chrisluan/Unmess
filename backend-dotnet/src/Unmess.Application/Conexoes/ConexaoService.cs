@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Unmess.Application.Canais;
 using Unmess.Application.Common;
+using Unmess.Application.Setores;
 using Unmess.Application.Usuarios;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Conexoes;
@@ -15,14 +17,13 @@ public sealed record FilaDaConexao(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Nome,
     [property: JsonPropertyName("color")] string Cor,
-    [property: JsonPropertyName("greetingMessage")] string? MensagemDeSaudacao);
+    [property: JsonPropertyName("greetingMessage")] string? MensagemDeSaudacao,
+    [property: JsonPropertyName("isDefault")] bool Padrao);
 
 public sealed record ConexaoResposta(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Nome,
     [property: JsonPropertyName("number")] string? Numero,
-    [property: JsonPropertyName("session")] string? Sessao,
-    [property: JsonPropertyName("qrcode")] string? QrCode,
     [property: JsonPropertyName("status")] string? Situacao,
     [property: JsonPropertyName("battery")] string? Bateria,
     [property: JsonPropertyName("plugged")] bool? Carregando,
@@ -38,6 +39,10 @@ public sealed record ConexaoResposta(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FilaDaConexao>? Filas { get; init; }
 
+    [JsonPropertyName("qrcode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement? QrCode { get; init; }
+
     [JsonPropertyName("channelType")]
     public string Canal { get; init; } = CanaisDeWhatsapp.Unmess;
 
@@ -50,15 +55,16 @@ public sealed record ConexaoResposta(
     [JsonPropertyName("capabilities")]
     public CapacidadesDoCanal Capacidades => CapacidadesDoCanal.Do(Canal);
 
-    public static ConexaoResposta De(ConexaoWhatsapp conexao, bool comFilas = true) => new(
-        conexao.Id, conexao.Nome, conexao.Numero, conexao.Sessao, conexao.QrCode, conexao.Situacao, conexao.Bateria, conexao.Carregando,
+    public static ConexaoResposta De(ConexaoWhatsapp conexao, bool comFilas = true, bool comQrCode = true) => new(
+        conexao.Id, conexao.Nome, conexao.Numero, conexao.Situacao, conexao.Bateria, conexao.Carregando,
         conexao.Tentativas, conexao.MensagemDeSaudacao, conexao.MensagemDeDespedida, conexao.Padrao, conexao.CriadoEm, conexao.AtualizadoEm, conexao.EmpresaId)
     {
         Canal = conexao.Canal,
+        QrCode = comQrCode ? JsonSerializer.SerializeToElement(conexao.QrCode) : null,
         IdExterno = conexao.IdExterno,
         ContaComercialId = conexao.ContaComercialId,
         Filas = comFilas
-            ? conexao.Filas.OrderBy(fila => fila.Nome).Select(fila => new FilaDaConexao(fila.Id, fila.Nome, fila.Cor, fila.MensagemDeSaudacao)).ToList()
+            ? conexao.Filas.OrderBy(fila => fila.Nome).Select(fila => new FilaDaConexao(fila.Id, fila.Nome, fila.Cor, fila.MensagemDeSaudacao, fila.Padrao)).ToList()
             : null
     };
 }
@@ -66,10 +72,9 @@ public sealed record ConexaoResposta(
 public sealed record DadosDaConexao
 {
     [JsonPropertyName("name")] public string? Nome { get; init; }
-    [JsonPropertyName("status")] public string? Situacao { get; init; }
     [JsonPropertyName("isDefault")] public bool? Padrao { get; init; }
-    [JsonPropertyName("greetingMessage")] public string? MensagemDeSaudacao { get; init; }
-    [JsonPropertyName("farewellMessage")] public string? MensagemDeDespedida { get; init; }
+    [JsonPropertyName("greetingMessage")] public JsonElement MensagemDeSaudacao { get; init; }
+    [JsonPropertyName("farewellMessage")] public JsonElement MensagemDeDespedida { get; init; }
     [JsonPropertyName("queueIds")] public List<int>? FilaIds { get; init; }
 }
 
@@ -100,6 +105,7 @@ public sealed class ConexaoService(
     IUsuarioAtual usuarioAtual,
     IWhatsappGateway gateway,
     IRealtimePublisher realtime,
+    ResolvedorDeSetor setores,
     IOptions<OpcoesDosCanais> canais,
     ILogger<ConexaoService> logger)
 {
@@ -132,27 +138,26 @@ public sealed class ConexaoService(
         }
 
         var primeira = !await db.ConexoesWhatsapp.AnyAsync(conexao => conexao.EmpresaId == empresaId, cancellationToken);
-        var filaIds = dados.FilaIds ?? [];
-        if (filaIds.Count > 1 && string.IsNullOrEmpty(dados.MensagemDeSaudacao))
-        {
-            throw new AppException(ErroSaudacaoObrigatoria);
-        }
+        var filas = await setores.ValidarSetoresAsync(dados.FilaIds ?? [], empresaId, cancellationToken);
+        var saudacao = Texto(dados.MensagemDeSaudacao)?.Trim();
+        ExigirSaudacao(filas.Count, saudacao);
+        var padrao = primeira || dados.Padrao == true;
+        var antigaPadrao = padrao ? await DesmarcarPadraoAsync(empresaId, null, cancellationToken) : null;
 
         var conexao = new ConexaoWhatsapp
         {
             Nome = dados.Nome!,
-            Situacao = dados.Situacao ?? SituacoesDaConexao.Abrindo,
-            MensagemDeSaudacao = dados.MensagemDeSaudacao,
-            MensagemDeDespedida = dados.MensagemDeDespedida,
-            Padrao = primeira,
+            Situacao = SituacoesDaConexao.Abrindo,
+            MensagemDeSaudacao = saudacao,
+            MensagemDeDespedida = Texto(dados.MensagemDeDespedida),
+            Padrao = padrao,
             EmpresaId = empresaId,
-            Filas = await db.Filas.Where(fila => filaIds.Contains(fila.Id) && fila.EmpresaId == empresaId).ToListAsync(cancellationToken)
+            Filas = filas
         };
         db.ConexoesWhatsapp.Add(conexao);
         await db.SaveChangesAsync(cancellationToken);
 
-        var resposta = ConexaoResposta.De(conexao);
-        await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
+        var resposta = await AvisarAsync(conexao, antigaPadrao, empresaId, cancellationToken);
         await IniciarSessaoAsync(conexao, cancellationToken);
         return resposta;
     }
@@ -168,11 +173,8 @@ public sealed class ConexaoService(
             throw new AppException(ErroNomeEmUso);
         }
 
-        var filaIds = dados.FilaIds ?? [];
-        if (filaIds.Count > 1 && string.IsNullOrEmpty(dados.MensagemDeSaudacao))
-        {
-            throw new AppException(ErroSaudacaoObrigatoria);
-        }
+        var filas = await setores.ValidarSetoresAsync(dados.FilaIds ?? [], empresaId, cancellationToken);
+        ExigirSaudacao(filas.Count, dados.MensagemDeSaudacao);
 
         var conexao = new ConexaoWhatsapp
         {
@@ -181,11 +183,11 @@ public sealed class ConexaoService(
             IdExterno = dados.IdDoNumero!.Trim(),
             ContaComercialId = dados.ContaComercialId?.Trim(),
             Situacao = SituacoesDaConexao.Abrindo,
-            MensagemDeSaudacao = dados.MensagemDeSaudacao,
+            MensagemDeSaudacao = dados.MensagemDeSaudacao?.Trim(),
             MensagemDeDespedida = dados.MensagemDeDespedida,
             Padrao = !await db.ConexoesWhatsapp.AnyAsync(item => item.EmpresaId == empresaId, cancellationToken),
             EmpresaId = empresaId,
-            Filas = await db.Filas.Where(fila => filaIds.Contains(fila.Id) && fila.EmpresaId == empresaId).ToListAsync(cancellationToken)
+            Filas = filas
         };
         db.ConexoesWhatsapp.Add(conexao);
         await db.SaveChangesAsync(cancellationToken);
@@ -202,8 +204,7 @@ public sealed class ConexaoService(
             throw new AppException(ErroConfiguracaoOficial);
         }
 
-        var resposta = ConexaoResposta.De(conexao);
-        await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
+        var resposta = await AvisarAsync(conexao, null, empresaId, cancellationToken);
         await IniciarSessaoAsync(conexao, cancellationToken);
         return resposta;
     }
@@ -239,42 +240,27 @@ public sealed class ConexaoService(
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         Validation.MinLength(dados.Nome, "name", 2);
-        if ((dados.FilaIds?.Count ?? 0) > 1 && string.IsNullOrEmpty(dados.MensagemDeSaudacao))
-        {
-            throw new AppException(ErroSaudacaoObrigatoria);
-        }
-
-        ConexaoWhatsapp? antigaPadrao = null;
-        if (dados.Padrao == true)
-        {
-            antigaPadrao = await db.ConexoesWhatsapp.Include(conexao => conexao.Filas)
-                .FirstOrDefaultAsync(conexao => conexao.Padrao && conexao.EmpresaId == empresaId && conexao.Id != id, cancellationToken);
-            if (antigaPadrao is not null)
-            {
-                antigaPadrao.Padrao = false;
-            }
-        }
-
         var conexao = await BuscarAsync(id, empresaId, cancellationToken);
+        var filas = dados.FilaIds is null ? null : await setores.ValidarSetoresAsync(dados.FilaIds, empresaId, cancellationToken);
+        var saudacaoInformada = dados.MensagemDeSaudacao.ValueKind != JsonValueKind.Undefined;
+        var saudacao = saudacaoInformada ? Texto(dados.MensagemDeSaudacao)?.Trim() : conexao.MensagemDeSaudacao;
+        if (filas is not null || saudacaoInformada)
+        {
+            ExigirSaudacao((filas ?? conexao.Filas).Count, saudacao);
+        }
+
+        var antigaPadrao = dados.Padrao == true ? await DesmarcarPadraoAsync(empresaId, id, cancellationToken) : null;
         if (dados.Nome is not null) conexao.Nome = dados.Nome;
-        if (dados.Situacao is not null) conexao.Situacao = dados.Situacao;
-        if (dados.MensagemDeSaudacao is not null) conexao.MensagemDeSaudacao = dados.MensagemDeSaudacao;
-        if (dados.MensagemDeDespedida is not null) conexao.MensagemDeDespedida = dados.MensagemDeDespedida;
+        conexao.MensagemDeSaudacao = saudacao;
+        if (dados.MensagemDeDespedida.ValueKind != JsonValueKind.Undefined) conexao.MensagemDeDespedida = Texto(dados.MensagemDeDespedida);
         if (dados.Padrao is not null) conexao.Padrao = dados.Padrao.Value;
-        if (dados.FilaIds is not null)
+        if (filas is not null)
         {
             conexao.Filas.Clear();
-            conexao.Filas.AddRange(await db.Filas.Where(fila => dados.FilaIds.Contains(fila.Id) && fila.EmpresaId == empresaId).ToListAsync(cancellationToken));
+            conexao.Filas.AddRange(filas);
         }
         await db.SaveChangesAsync(cancellationToken);
-
-        var resposta = ConexaoResposta.De(conexao);
-        await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
-        if (antigaPadrao is not null)
-        {
-            await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = ConexaoResposta.De(antigaPadrao) }, cancellationToken);
-        }
-        return resposta;
+        return await AvisarAsync(conexao, antigaPadrao, empresaId, cancellationToken);
     }
 
     public async Task RemoverAsync(int id, CancellationToken cancellationToken)
@@ -447,6 +433,32 @@ public sealed class ConexaoService(
     private async Task<ConexaoWhatsapp> BuscarAsync(int id, int empresaId, CancellationToken cancellationToken) =>
         await db.ConexoesWhatsapp.Include(conexao => conexao.Filas).FirstOrDefaultAsync(conexao => conexao.Id == id && conexao.EmpresaId == empresaId, cancellationToken)
         ?? throw AppException.NotFound(ErroNaoEncontrada);
+
+    private async Task<ConexaoWhatsapp?> DesmarcarPadraoAsync(int empresaId, int? exceto, CancellationToken cancellationToken)
+    {
+        var padroes = await db.ConexoesWhatsapp.Include(conexao => conexao.Filas)
+            .Where(conexao => conexao.Padrao && conexao.EmpresaId == empresaId && conexao.Id != exceto).OrderBy(conexao => conexao.Id).ToListAsync(cancellationToken);
+        foreach (var conexao in padroes) conexao.Padrao = false;
+        return padroes.FirstOrDefault();
+    }
+
+    private async Task<ConexaoResposta> AvisarAsync(ConexaoWhatsapp conexao, ConexaoWhatsapp? antigaPadrao, int empresaId, CancellationToken cancellationToken)
+    {
+        var resposta = ConexaoResposta.De(conexao, comQrCode: false);
+        await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = resposta }, cancellationToken);
+        if (antigaPadrao is not null)
+        {
+            await realtime.ToCompanyAsync(empresaId, "whatsapp", new { action = "update", whatsapp = ConexaoResposta.De(antigaPadrao, comQrCode: false) }, cancellationToken);
+        }
+        return resposta;
+    }
+
+    private static void ExigirSaudacao(int setoresDoNumero, string? saudacao)
+    {
+        if (setoresDoNumero > 1 && string.IsNullOrWhiteSpace(saudacao)) throw new AppException(ErroSaudacaoObrigatoria);
+    }
+
+    private static string? Texto(JsonElement valor) => valor.ValueKind == JsonValueKind.String ? valor.GetString() : null;
 
     private static void ExigirCredenciais(DadosDaConexaoOficial dados)
     {

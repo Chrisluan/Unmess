@@ -3,6 +3,10 @@ import User from "../../models/User";
 import Queue from "../../models/Queue";
 import Whatsapp from "../../models/Whatsapp";
 import TicketStatus from "../../models/TicketStatus";
+import {
+  ContextoDeVisibilidade,
+  restringirAoVisivel
+} from "../../helpers/permissions/visibilidadeDeTickets";
 
 /**
  * Histórico de atendimentos de um contato, para o painel lateral do chat.
@@ -11,10 +15,11 @@ import TicketStatus from "../../models/TicketStatus";
 const ListContactTicketsService = async (
   contactId: number,
   companyId: number,
+  visibilidade: ContextoDeVisibilidade,
   limit = 20
 ): Promise<Ticket[]> => {
   const tickets = await Ticket.findAll({
-    where: { contactId, companyId },
+    where: restringirAoVisivel({ contactId, companyId }, visibilidade),
     attributes: [
       "id",
       "protocol",

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Unmess.Application.Common;
 using Unmess.Application.Conexoes;
+using Unmess.Application.Tickets;
 using Unmess.Application.Usuarios;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Contatos;
@@ -29,6 +30,7 @@ public sealed class ContatoService(
     SeletorDeConexao seletorDeConexao,
     IWhatsappGateway gateway,
     IRealtimePublisher realtime,
+    VisibilidadeDeTickets visibilidades,
     ILogger<ContatoService> logger)
 {
     public const string ErroNaoEncontrado = "ERR_NO_CONTACT_FOUND";
@@ -186,7 +188,8 @@ public sealed class ContatoService(
     public async Task<IReadOnlyList<TicketDoContato>> TicketsAsync(int contatoId, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
-        var tickets = await db.Tickets.AsNoTracking()
+        var visibilidade = await visibilidades.MontarAsync(usuarioAtual.Exigir().Id, cancellationToken);
+        var tickets = await visibilidade.Restringir(db.Tickets.AsNoTracking())
             .Include(ticket => ticket.Usuario)
             .Include(ticket => ticket.Fila)
             .Include(ticket => ticket.ConexaoWhatsapp)

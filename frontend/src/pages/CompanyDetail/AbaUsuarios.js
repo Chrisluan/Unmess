@@ -127,7 +127,7 @@ const AbaUsuarios = ({ company, onEntrar }) => {
           </Typography>
           <Typography variant="caption">
             Cargo e permissões você muda aqui. Nome, e-mail, senha e setores
-            continuam na tela de Usuários da empresa, que conhece as filas e
+            continuam na tela de Usuários da empresa, que conhece os setores e
             as conexões dela.
           </Typography>
         </div>

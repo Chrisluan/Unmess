@@ -11,15 +11,25 @@ import { whatsappProvider } from "../providers/WhatsApp";
 import getCompanyId from "../helpers/GetCompanyId";
 import { escopoDaRequisicao } from "../helpers/permissions/escopoDaRequisicao";
 import { alcanca } from "../helpers/permissions/escopos";
+import Whatsapp from "../models/Whatsapp";
 
 interface WhatsappData {
   name: string;
   queueIds: number[];
   greetingMessage?: string;
   farewellMessage?: string;
-  status?: string;
   isDefault?: boolean;
 }
+
+const semSessao = (whatsapp: Whatsapp): Record<string, unknown> => {
+  const { session, ...resto } = whatsapp.toJSON() as Record<string, unknown>;
+  return resto;
+};
+
+const semSessaoNemQrcode = (whatsapp: Whatsapp): Record<string, unknown> => {
+  const { qrcode, ...resto } = semSessao(whatsapp);
+  return resto;
+};
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const whatsapps = await ListWhatsAppsService(getCompanyId(req));
@@ -35,13 +45,16 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 
   return res
     .status(200)
-    .json(whatsapps.filter(whatsapp => alcanca(escopo, whatsapp.id)));
+    .json(
+      whatsapps
+        .filter(whatsapp => alcanca(escopo, whatsapp.id))
+        .map(semSessao)
+    );
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const {
     name,
-    status,
     isDefault,
     greetingMessage,
     farewellMessage,
@@ -50,7 +63,6 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   const { whatsapp, oldDefaultWhatsapp } = await CreateWhatsAppService({
     name,
-    status,
     isDefault,
     greetingMessage,
     farewellMessage,
@@ -63,17 +75,17 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const io = getIO();
   io.to(`company-${req.user.companyId}`).emit("whatsapp", {
     action: "update",
-    whatsapp
+    whatsapp: semSessaoNemQrcode(whatsapp)
   });
 
   if (oldDefaultWhatsapp) {
     io.to(`company-${req.user.companyId}`).emit("whatsapp", {
       action: "update",
-      whatsapp: oldDefaultWhatsapp
+      whatsapp: semSessaoNemQrcode(oldDefaultWhatsapp)
     });
   }
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(semSessaoNemQrcode(whatsapp));
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -81,7 +93,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 
   const whatsapp = await ShowWhatsAppService(whatsappId, getCompanyId(req));
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(semSessao(whatsapp));
 };
 
 export const update = async (
@@ -89,10 +101,16 @@ export const update = async (
   res: Response
 ): Promise<Response> => {
   const { whatsappId } = req.params;
-  const whatsappData = req.body;
+  const {
+    name,
+    isDefault,
+    greetingMessage,
+    farewellMessage,
+    queueIds
+  } = req.body;
 
   const { whatsapp, oldDefaultWhatsapp } = await UpdateWhatsAppService({
-    whatsappData,
+    whatsappData: { name, isDefault, greetingMessage, farewellMessage, queueIds },
     whatsappId,
     companyId: getCompanyId(req)
   });
@@ -100,17 +118,17 @@ export const update = async (
   const io = getIO();
   io.to(`company-${req.user.companyId}`).emit("whatsapp", {
     action: "update",
-    whatsapp
+    whatsapp: semSessaoNemQrcode(whatsapp)
   });
 
   if (oldDefaultWhatsapp) {
     io.to(`company-${req.user.companyId}`).emit("whatsapp", {
       action: "update",
-      whatsapp: oldDefaultWhatsapp
+      whatsapp: semSessaoNemQrcode(oldDefaultWhatsapp)
     });
   }
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(semSessaoNemQrcode(whatsapp));
 };
 
 export const remove = async (

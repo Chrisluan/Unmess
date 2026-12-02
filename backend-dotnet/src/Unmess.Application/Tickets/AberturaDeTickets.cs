@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Unmess.Application.Common;
 using Unmess.Application.Configuracoes;
+using Unmess.Application.Permissoes;
+using Unmess.Application.Setores;
 using Unmess.Domain.Contatos;
 using Unmess.Domain.Tickets;
 
@@ -18,6 +20,8 @@ public sealed class AberturaDeTickets(
     IUnmessDbContext db,
     TicketService tickets,
     LeitorDeConfiguracoes configuracoes,
+    ResolvedorDeSetor setores,
+    ResolvedorDePermissoes permissoes,
     TimeProvider timeProvider,
     ILogger<AberturaDeTickets> logger)
 {
@@ -33,63 +37,52 @@ public sealed class AberturaDeTickets(
         if (ticket is not null)
         {
             ticket.MensagensNaoLidas = NaoLidas(ticket, contagem);
+            await db.SaveChangesAsync(cancellationToken);
+            return await tickets.CarregarAsync(ticket.Id, null, cancellationToken);
         }
 
-        if (ticket is null && contatoDoGrupo is not null)
+        if (contatoDoGrupo is not null)
         {
             ticket = await db.Tickets.Where(item => item.ContatoId == contatoDoGrupo.Id && item.ConexaoWhatsappId == conexaoId)
                 .OrderByDescending(item => item.AtualizadoEm).FirstOrDefaultAsync(cancellationToken);
-            if (ticket is not null)
-            {
-                ticket.Situacao = SituacoesDoTicket.Pendente;
-                ticket.UsuarioId = null;
-                ticket.SituacaoDeEncerramentoId = null;
-                ticket.MensagensNaoLidas = NaoLidasIniciais(contagem);
-            }
         }
-
-        if (ticket is null && contatoDoGrupo is null)
+        else
         {
             var janela = await configuracoes.LerNumeroAsync("reopenTicketWindowHours", empresaId, 2, cancellationToken);
             var agora = timeProvider.GetUtcNow();
             var limite = agora.AddHours(-janela);
             ticket = await db.Tickets.Where(item => item.AtualizadoEm >= limite && item.AtualizadoEm <= agora && item.ContatoId == contato.Id && item.ConexaoWhatsappId == conexaoId)
                 .OrderByDescending(item => item.AtualizadoEm).FirstOrDefaultAsync(cancellationToken);
-            if (ticket is not null)
-            {
-                ticket.Situacao = SituacoesDoTicket.Pendente;
-                ticket.UsuarioId = null;
-                ticket.SituacaoDeEncerramentoId = null;
-                ticket.MensagensNaoLidas = NaoLidasIniciais(contagem);
-            }
         }
 
-        var criado = false;
+        var ehGrupo = contatoDoGrupo is not null || contato.EhGrupo;
+        var conhecido = contatoDoTicket.Conhecido;
+        var somar = contagem == ContagemDeNaoLidas.Somar;
+        var entrada = await setores.EntradaAsync(conexaoId, empresaId, !ehGrupo && !conhecido && somar, cancellationToken);
+
+        var criado = ticket is null;
         if (ticket is null)
         {
-            var filaPadrao = await db.Filas.AsNoTracking().Where(fila => fila.Padrao && fila.EmpresaId == empresaId).Select(fila => (int?)fila.Id).FirstOrDefaultAsync(cancellationToken);
-            ticket = new Ticket
-            {
-                ContatoId = contatoDoTicket.Id,
-                Situacao = contatoDoTicket.Conhecido ? SituacoesDoTicket.Aberto : SituacoesDoTicket.Pendente,
-                EhGrupo = contatoDoGrupo is not null,
-                MensagensNaoLidas = NaoLidasIniciais(contagem),
-                ConexaoWhatsappId = conexaoId,
-                FilaId = filaPadrao,
-                EmpresaId = empresaId
-            };
+            ticket = new Ticket { ContatoId = contatoDoTicket.Id, EhGrupo = ehGrupo, ConexaoWhatsappId = conexaoId, EmpresaId = empresaId };
             db.Tickets.Add(ticket);
-            criado = true;
         }
+        ticket.Situacao = conhecido ? SituacoesDoTicket.Aberto : SituacoesDoTicket.Pendente;
+        ticket.UsuarioId = null;
+        ticket.SituacaoDeEncerramentoId = null;
+        ticket.FilaId = entrada.FilaId;
+        ticket.SaudacaoEnviada = !somar;
+        ticket.MenuEnviadoEm = null;
+        ticket.MenuTentativas = 0;
+        ticket.MensagensNaoLidas = NaoLidasIniciais(contagem);
 
         await db.SaveChangesAsync(cancellationToken);
         if (criado)
         {
             await tickets.GarantirProtocoloAsync(ticket, cancellationToken);
-            if (!contatoDoTicket.Conhecido)
-            {
-                await AtribuirAutomaticamenteAsync(ticket, cancellationToken);
-            }
+        }
+        if (!conhecido && !entrada.AguardaEscolha && contagem != ContagemDeNaoLidas.Manter)
+        {
+            await DistribuirAsync(ticket, cancellationToken);
         }
 
         return await tickets.CarregarAsync(ticket.Id, null, cancellationToken);
@@ -104,10 +97,15 @@ public sealed class AberturaDeTickets(
         _ => ticket.MensagensNaoLidas ?? 0
     };
 
-    private async Task AtribuirAutomaticamenteAsync(Ticket ticket, CancellationToken cancellationToken)
+    public async Task DistribuirAsync(Ticket ticket, CancellationToken cancellationToken)
     {
         if (ticket.UsuarioId is not null || ticket.EhGrupo || ticket.EmpresaId is not { } empresaId ||
             !await configuracoes.LerBooleanoAsync("autoAssignTickets", empresaId, false, cancellationToken))
+        {
+            return;
+        }
+
+        if (ticket.FilaId is null && ticket.ConexaoWhatsappId is { } numeroId && (await setores.SetoresDoNumeroAsync(numeroId, empresaId, cancellationToken)).Count > 0)
         {
             return;
         }
@@ -121,6 +119,12 @@ public sealed class AberturaDeTickets(
         var pontuados = new List<(int UsuarioId, string Nome, int Abertos, DateTimeOffset UltimoEm)>();
         foreach (var usuario in await candidatos.ToListAsync(cancellationToken))
         {
+            var acesso = await permissoes.ResolverAsync(usuario.Id, cancellationToken);
+            if (!acesso.EhSuper && acesso.Escopos.GetValueOrDefault(Escopos.Conexao)?.Alcanca(ticket.ConexaoWhatsappId) != true)
+            {
+                continue;
+            }
+
             var abertos = await db.Tickets.CountAsync(item => item.UsuarioId == usuario.Id && item.EmpresaId == empresaId &&
                                                               (item.Situacao == SituacoesDoTicket.Aberto || item.Situacao == SituacoesDoTicket.Pendente), cancellationToken);
             if (usuario.MaximoDeTicketsSimultaneos > 0 && abertos >= usuario.MaximoDeTicketsSimultaneos)

@@ -21,7 +21,7 @@ export const SECOES_AJUSTES = [
     titulo: "Atendimento",
     itens: [
       { rotulo: "Números de WhatsApp", para: "/Settings?aba=conexoes", permissao: "connections:view", Icone: WhatsAppIcon },
-      { rotulo: "Filas", para: "/Queues", permissao: "queues:view", Icone: AccountTreeOutlinedIcon },
+      { rotulo: "Setores", para: "/Queues", permissao: "queues:view", Icone: AccountTreeOutlinedIcon },
       { rotulo: "Respostas rápidas", para: "/quickAnswers", permissao: "quickAnswers:view", Icone: BoltOutlinedIcon },
       { rotulo: "Etiquetas", para: "/Settings?aba=etiquetas", permissao: "tags:view", Icone: LocalOfferOutlinedIcon },
       { rotulo: "Horário de atendimento", para: "/Settings?aba=horarios", permissao: "settings:view", Icone: ScheduleOutlinedIcon },

@@ -61,9 +61,9 @@ public static class CadastroEndpoints
                 Results.Json(await servico.AtualizarAsync(queueId, dados, cancellationToken), statusCode: StatusCodes.Status201Created))
             .RequireCompanyPermission("queues:edit");
 
-        grupo.MapDelete("/{queueId:int}", async (int queueId, FilaService servico, CancellationToken cancellationToken) =>
+        grupo.MapDelete("/{queueId:int}", async (int queueId, string? destinoId, FilaService servico, CancellationToken cancellationToken) =>
             {
-                await servico.RemoverAsync(queueId, cancellationToken);
+                await servico.RemoverAsync(queueId, destinoId, cancellationToken);
                 return Results.Ok();
             })
             .RequireCompanyPermission("queues:delete");

@@ -100,6 +100,18 @@ const useStyles = makeStyles(theme => ({
 	buttonProgress: {
 		color: theme.palette.primary.main,
 	},
+	chips: {
+		display: "flex",
+		flexWrap: "wrap",
+		gap: theme.spacing(0.5),
+	},
+	marcaDaCor: {
+		display: "inline-block",
+		width: 10,
+		height: 10,
+		borderRadius: "50%",
+		marginLeft: 6,
+	},
 }));
 
 const CustomToolTip = ({ title, content, children }) => {
@@ -355,6 +367,47 @@ const Connections = ({ embedded = false }) => {
 		);
 	};
 
+	const renderSetores = whatsApp => {
+		const setores = whatsApp.queues || [];
+
+		if (setores.length === 0) {
+			return (
+				<Tooltip title={i18n.t("connections.table.noQueuesHelp")} arrow>
+					<Typography variant="caption" color="textSecondary">
+						{i18n.t("connections.table.noQueues")}
+					</Typography>
+				</Tooltip>
+			);
+		}
+
+		return (
+			<Tooltip
+				arrow
+				title={
+					setores.length > 1 ? i18n.t("connections.table.queuesMenuHelp") : ""
+				}
+			>
+				<div className={classes.chips}>
+					{setores.map(setor => (
+						<Chip
+							key={setor.id}
+							size="small"
+							variant="outlined"
+							style={{ borderColor: setor.color }}
+							icon={
+								<span
+									className={classes.marcaDaCor}
+									style={{ backgroundColor: setor.color }}
+								/>
+							}
+							label={setor.name}
+						/>
+					))}
+				</div>
+			</Tooltip>
+		);
+	};
+
 	const Wrapper = embedded ? React.Fragment : MainContainer;
 
 	const botaoOficial = (
@@ -440,6 +493,7 @@ const Connections = ({ embedded = false }) => {
 						<TableRow>
 							<TableCell>{i18n.t("connections.table.name")}</TableCell>
 							<TableCell>{i18n.t("connections.table.number")}</TableCell>
+							<TableCell>{i18n.t("connections.table.queues")}</TableCell>
 							<TableCell align="center">
 								{i18n.t("connections.table.status")}
 							</TableCell>
@@ -459,12 +513,12 @@ const Connections = ({ embedded = false }) => {
 					</TableHead>
 					<TableBody>
 						{loading ? (
-							<TableRowSkeleton />
+							<TableRowSkeleton columns={8} />
 						) : (
 							<>
 								{whatsApps?.length === 0 && (
 									<TableEmpty
-										colSpan={7}
+										colSpan={8}
 										icon={WhatsAppIcon}
 										title={i18n.t("connections.empty.title")}
 										description={i18n.t("connections.empty.message")}
@@ -488,6 +542,7 @@ const Connections = ({ embedded = false }) => {
 												{whatsApp.channelType === "cloud" && <Chip size="small" label="API oficial" sx={{ ml: 1 }} />}
 											</TableCell>
 											<TableCell>{whatsApp.number || "—"}</TableCell>
+											<TableCell>{renderSetores(whatsApp)}</TableCell>
 											<TableCell align="center">
 												{renderStatusToolTips(whatsApp)}
 											</TableCell>

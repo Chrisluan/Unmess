@@ -92,6 +92,7 @@ export interface Conexao {
   id: number;
   name: string;
   status: string;
+  saudacao: string;
   filas: number[];
 }
 

@@ -1,6 +1,9 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
 using Unmess.Application.Permissoes;
+using Unmess.Application.Setores;
 using Unmess.Domain.Usuarios;
 
 namespace Unmess.Application.Usuarios;
@@ -12,6 +15,7 @@ public sealed class UsuarioService(
     IRealtimePublisher realtime,
     ResolvedorDePermissoes permissoes,
     AcessoService acessos,
+    ResolvedorDeSetor setores,
     TimeProvider timeProvider)
 {
     public const string ErroSemPoderDeCargo =
@@ -84,6 +88,9 @@ public sealed class UsuarioService(
         Validation.Required(dados.Senha, "password");
         Validation.MinLength(dados.Senha, "password", 5);
 
+        var filas = await setores.ValidarSetoresAsync(dados.FilaIds ?? [], empresaId, cancellationToken);
+        var numeroPreferencial = await NumeroPreferencialAsync(dados.ConexaoWhatsappId, empresaId, cancellationToken);
+
         int? cargoId = null;
         if (dados.CargoId is > 0)
         {
@@ -106,8 +113,8 @@ public sealed class UsuarioService(
             EmpresaId = empresaId,
             CargoId = cargoId,
             MaximoDeTicketsSimultaneos = dados.MaximoDeTicketsSimultaneos ?? 0,
-            ConexaoWhatsappId = dados.ConexaoWhatsappId is > 0 ? dados.ConexaoWhatsappId : null,
-            Filas = await FilasAsync(dados.FilaIds, cancellationToken)
+            ConexaoWhatsappId = numeroPreferencial,
+            Filas = filas
         };
 
         db.Usuarios.Add(usuario);
@@ -133,6 +140,8 @@ public sealed class UsuarioService(
 
         Validation.MinLength(dados.Nome, "name", 2);
         Validation.Email(dados.Email);
+        var filas = dados.FilaIds is null ? null : await setores.ValidarSetoresAsync(dados.FilaIds, empresaId, cancellationToken);
+        var numeroPreferencial = await NumeroPreferencialAsync(dados.ConexaoWhatsappId, empresaId, cancellationToken);
 
         if (dados.Email is not null)
         {
@@ -147,14 +156,20 @@ public sealed class UsuarioService(
             usuario.Nome = dados.Nome;
         }
 
-        usuario.ConexaoWhatsappId = dados.ConexaoWhatsappId is > 0 ? dados.ConexaoWhatsappId : null;
+        if (dados.ConexaoWhatsappId.ValueKind != JsonValueKind.Undefined)
+        {
+            usuario.ConexaoWhatsappId = numeroPreferencial;
+        }
         if (dados.MaximoDeTicketsSimultaneos is not null)
         {
             usuario.MaximoDeTicketsSimultaneos = dados.MaximoDeTicketsSimultaneos.Value;
         }
 
-        usuario.Filas.Clear();
-        usuario.Filas.AddRange(await FilasAsync(dados.FilaIds, cancellationToken));
+        if (filas is not null)
+        {
+            usuario.Filas.Clear();
+            usuario.Filas.AddRange(filas);
+        }
         await db.SaveChangesAsync(cancellationToken);
 
         var serializado = UsuarioMapeamento.Serializar(await CarregarAsync(usuario.Id, cancellationToken));
@@ -191,13 +206,21 @@ public sealed class UsuarioService(
             .FirstOrDefaultAsync(usuario => usuario.Id == id, cancellationToken)
         ?? throw AppException.NotFound(ErroUsuarioNaoEncontrado);
 
-    private async Task<List<Domain.Filas.Fila>> FilasAsync(List<int>? ids, CancellationToken cancellationToken)
+    private async Task<int?> NumeroPreferencialAsync(JsonElement valor, int empresaId, CancellationToken cancellationToken)
     {
-        if (ids is null || ids.Count == 0)
+        var texto = valor.ValueKind switch
         {
-            return [];
+            JsonValueKind.Undefined or JsonValueKind.Null => string.Empty,
+            JsonValueKind.String => valor.GetString()!,
+            _ => valor.GetRawText()
+        };
+        if (texto.Length == 0 || (valor.ValueKind == JsonValueKind.Number && texto == "0"))
+        {
+            return null;
         }
-
-        return await db.Filas.Where(fila => ids.Contains(fila.Id)).ToListAsync(cancellationToken);
+        return int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 &&
+               await db.ConexoesWhatsapp.AnyAsync(conexao => conexao.Id == id && conexao.EmpresaId == empresaId, cancellationToken)
+            ? id
+            : throw new AppException(Conexoes.ConexaoService.ErroNaoEncontrada);
     }
 }

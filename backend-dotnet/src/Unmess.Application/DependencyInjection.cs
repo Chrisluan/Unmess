@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddScoped<SituacaoDeTicketService>();
         services.AddScoped<HorarioDeAtendimentoService>();
         services.AddScoped<SeletorDeConexao>();
+        services.AddScoped<Setores.ResolvedorDeSetor>();
+        services.AddScoped<VisibilidadeDeTickets>();
         services.AddScoped<ContatoService>();
         services.AddScoped<ClienteService>();
         services.AddScoped<ProdutoService>();

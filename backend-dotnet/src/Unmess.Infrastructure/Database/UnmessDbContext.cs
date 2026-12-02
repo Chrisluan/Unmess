@@ -227,7 +227,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.Canal).HasColumnName("channelType");
             entity.Property(item => item.IdExterno).HasColumnName("externalId");
             entity.Property(item => item.ContaComercialId).HasColumnName("businessAccountId");
-            entity.HasMany(item => item.Filas).WithMany().UsingEntity("WhatsappQueues",
+            entity.HasMany(item => item.Filas).WithMany(fila => fila.Conexoes).UsingEntity("WhatsappQueues",
                 right => right.HasOne(typeof(Fila)).WithMany().HasForeignKey("queueId"),
                 left => left.HasOne(typeof(ConexaoWhatsapp)).WithMany().HasForeignKey("whatsappId"),
                 join => JoinTimestamps(join));
@@ -280,6 +280,8 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.EncerradoEm).HasColumnName("closedAt");
             entity.Property(item => item.Protocolo).HasColumnName("protocol");
             entity.Property(item => item.SaudacaoEnviada).HasColumnName("greetingSent");
+            entity.Property(item => item.MenuEnviadoEm).HasColumnName("menuEnviadoEm");
+            entity.Property(item => item.MenuTentativas).HasColumnName("menuTentativas");
             entity.Property(item => item.UltimaMensagemEm).HasColumnName("lastMessageAt");
             entity.HasOne(item => item.Contato).WithMany().HasForeignKey(item => item.ContatoId);
             entity.HasOne(item => item.Usuario).WithMany().HasForeignKey(item => item.UsuarioId);

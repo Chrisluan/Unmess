@@ -176,6 +176,90 @@ describe("Regras de consistência de configuração", () => {
     expect(await rodar("distribuicao-sem-atendente-na-fila-padrao", config)).toEqual([]);
   });
 
+  describe("setores e números", () => {
+    const conexao = (parcial: Partial<Awaited<ReturnType<FonteDeDados["conexoes"]>>[number]>) => ({
+      id: 1,
+      name: "Loja",
+      status: "CONNECTED",
+      saudacao: "",
+      filas: [],
+      ...parcial
+    });
+    const setor = (parcial: Partial<Awaited<ReturnType<FonteDeDados["filas"]>>[number]>) => ({
+      id: 1,
+      name: "Vendas",
+      isDefault: false,
+      usuarios: 1,
+      conexoes: [1],
+      ...parcial
+    });
+
+    it("a regra antiga do setor padrão desligar o menu não existe mais", () => {
+      expect(REGRAS.find(r => r.id === "fila-padrao-desliga-menu")).toBeUndefined();
+    });
+
+    it("os textos das regras falam em setor, não em fila", () => {
+      REGRAS.forEach(r => {
+        expect(r.titulo).not.toMatch(/filas?/i);
+        expect(r.resolver.rotulo).not.toMatch(/filas?/i);
+      });
+    });
+
+    it("número com dois ou mais setores e saudação vazia é aviso", async () => {
+      const regra = REGRAS.find(r => r.id === "numero-com-varios-setores-sem-saudacao");
+      expect(regra?.severidade).toBe("aviso");
+
+      const r = await rodar("numero-com-varios-setores-sem-saudacao", {
+        conexoes: [
+          conexao({ id: 1, name: "Loja", filas: [1, 2], saudacao: "   " }),
+          conexao({ id: 2, name: "Oficina", filas: [1, 2], saudacao: "Olá! Escolha:" }),
+          conexao({ id: 3, name: "Balcão", filas: [1], saudacao: "" })
+        ]
+      });
+      expect(r).toHaveLength(1);
+      expect(r[0]).toContain("Loja");
+      expect(r[0]).toContain("2 setores");
+    });
+
+    it("setor sem nenhum número é aviso", async () => {
+      const regra = REGRAS.find(r => r.id === "setor-sem-numero");
+      expect(regra?.severidade).toBe("aviso");
+
+      const r = await rodar("setor-sem-numero", {
+        filas: [setor({ id: 1, name: "Vendas" }), setor({ id: 2, name: "Financeiro", conexoes: [] })]
+      });
+      expect(r).toHaveLength(1);
+      expect(r[0]).toContain("Financeiro");
+    });
+
+    it("número sem setor só é aviso quando a empresa tem setores e nenhum é padrão", async () => {
+      const regra = REGRAS.find(r => r.id === "numero-sem-setor-sem-padrao");
+      expect(regra?.severidade).toBe("aviso");
+
+      const conexoes = [conexao({ id: 1, name: "Loja", filas: [] }), conexao({ id: 2, name: "Oficina", filas: [1] })];
+
+      const r = await rodar("numero-sem-setor-sem-padrao", { conexoes, filas: [setor({})] });
+      expect(r).toHaveLength(1);
+      expect(r[0]).toContain("Loja");
+
+      expect(
+        await rodar("numero-sem-setor-sem-padrao", { conexoes, filas: [setor({ isDefault: true })] })
+      ).toEqual([]);
+      expect(await rodar("numero-sem-setor-sem-padrao", { conexoes })).toEqual([]);
+    });
+
+    it("número com vários setores e setor padrão não gera mais aviso de menu", async () => {
+      const dados = {
+        filas: [setor({ id: 1, isDefault: true }), setor({ id: 2, name: "Suporte" })],
+        conexoes: [conexao({ filas: [1, 2], saudacao: "Olá" })]
+      };
+      const avisos = await Promise.all(
+        REGRAS.filter(r => r.gatilhos.includes("conexao")).map(r => r.verificar(fonte(dados)))
+      );
+      expect(avisos.reduce((todos, lista) => todos.concat(lista), [])).toEqual([]);
+    });
+  });
+
   describe("CRM", () => {
     const quadros = [
       { id: 1, name: "Vendas", isSalesFunnel: true },

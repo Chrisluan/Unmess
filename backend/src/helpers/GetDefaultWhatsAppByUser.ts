@@ -10,11 +10,12 @@ import { logger } from "../utils/logger";
  * Sem essa checagem o sistema tentava enviar por um número offline.
  */
 const GetDefaultWhatsAppByUser = async (
-  userId: number
+  userId: number,
+  companyId: number
 ): Promise<Whatsapp | null> => {
   const user = await User.findByPk(userId, { include: ["whatsapp"] });
 
-  if (user === null || !user.whatsapp) {
+  if (user === null || !user.whatsapp || user.whatsapp.companyId !== companyId) {
     return null;
   }
 

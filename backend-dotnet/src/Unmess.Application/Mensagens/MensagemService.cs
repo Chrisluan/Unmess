@@ -205,11 +205,12 @@ public sealed class MensagemService(
         {
             var contato = await db.Contatos.AsNoTracking().FirstOrDefaultAsync(item => item.Id == contatoDestinoId && item.EmpresaId == empresaId, cancellationToken)
                           ?? throw AppException.NotFound(ContatoService.ErroNaoEncontrado);
-            var existente = await db.Tickets.AsNoTracking().Where(ticket => ticket.ContatoId == contato.Id && ticket.EmpresaId == empresaId)
+            var existente = await db.Tickets.AsNoTracking().Where(ticket => ticket.ContatoId == contato.Id && ticket.EmpresaId == empresaId &&
+                    (ticket.Situacao == SituacoesDoTicket.Aberto || ticket.Situacao == SituacoesDoTicket.Pendente))
                 .OrderByDescending(ticket => ticket.AtualizadoEm).FirstOrDefaultAsync(cancellationToken);
-            destino = existente is not null && existente.Situacao is SituacoesDoTicket.Aberto or SituacoesDoTicket.Pendente
+            destino = existente is not null
                 ? await tickets.CarregarAsync(existente.Id, empresaId, cancellationToken)
-                : await tickets.CriarParaContatoAsync(contato.Id, SituacoesDoTicket.Aberto, usuario.Id, null, false, null, empresaId, cancellationToken);
+                : await tickets.CriarParaContatoAsync(contato.Id, SituacoesDoTicket.Aberto, usuario.Id, null, null, empresaId, cancellationToken);
         }
         else
         {

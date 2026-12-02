@@ -78,8 +78,20 @@ const fonteDoBanco = (
         const linhas = await Queue.findAll({
           where: { companyId },
           include: [
-            { model: User, as: "users", attributes: ["id"] },
-            { model: Whatsapp, as: "whatsapps", attributes: ["id"] }
+            {
+              model: User,
+              as: "users",
+              attributes: ["id"],
+              where: { companyId },
+              required: false
+            },
+            {
+              model: Whatsapp,
+              as: "whatsapps",
+              attributes: ["id"],
+              where: { companyId },
+              required: false
+            }
           ],
           transaction
         });
@@ -134,13 +146,22 @@ const fonteDoBanco = (
       lembrar("conexoes", async () => {
         const linhas = await Whatsapp.findAll({
           where: { companyId },
-          include: [{ model: Queue, as: "queues", attributes: ["id"] }],
+          include: [
+            {
+              model: Queue,
+              as: "queues",
+              attributes: ["id"],
+              where: { companyId },
+              required: false
+            }
+          ],
           transaction
         });
         return linhas.map<Conexao>(w => ({
           id: w.id,
           name: w.name,
           status: w.status,
+          saudacao: w.greetingMessage || "",
           filas: (w.queues || []).map(q => q.id)
         }));
       }),

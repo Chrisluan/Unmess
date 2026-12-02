@@ -1,6 +1,8 @@
 import CheckContactOpenTickets from "../../helpers/CheckContactOpenTickets";
 import SetTicketMessagesAsRead from "../../helpers/SetTicketMessagesAsRead";
-import GetDefaultQueue from "../../helpers/GetDefaultQueue";
+import ResolverNumeroDoSetor from "../../helpers/setores/ResolverNumeroDoSetor";
+import ResolverSetorDeEntrada from "../../helpers/setores/ResolverSetorDeEntrada";
+import { carregarSetorPadraoId } from "../../helpers/setores/carregar";
 import { getIO } from "../../libs/socket";
 import {
   companyRoom,
@@ -26,7 +28,7 @@ interface TicketData {
   status?: string;
   userId?: number | null;
   queueId?: number | null;
-  whatsappId?: number;
+  whatsappId?: number | null;
   closingStatusId?: number;
   // Flags explícitas de remoção, usadas pelo modal de transferência para
   // diferenciar "não mexer nesse campo" (undefined) de "remover" (null).
@@ -48,6 +50,7 @@ interface Response {
   ticket: Ticket;
   oldStatus: string;
   oldUserId: number | undefined;
+  aviso?: string;
 }
 
 const UpdateTicketService = async ({
@@ -95,18 +98,34 @@ const UpdateTicketService = async ({
     if (!setor) throw new AppError("ERR_QUEUE_NOT_FOUND", 404);
   }
 
-  await SetTicketMessagesAsRead(ticket);
-
-  if (whatsappId && ticket.whatsappId !== whatsappId) {
-    await CheckContactOpenTickets(ticket.contactId, whatsappId);
-  }
-
   const oldStatus = ticket.status;
   const oldUserId = ticket.user?.id;
   const oldQueueId = ticket.queueId;
+  const empresaId = ticket.companyId;
 
-  if (oldStatus === "closed") {
-    await CheckContactOpenTickets(ticket.contact.id, ticket.whatsappId);
+  const setorMudou = !!queueId && queueId !== oldQueueId;
+  const numeroExplicito =
+    whatsappId && whatsappId !== ticket.whatsappId ? whatsappId : null;
+  let numeroFinalId = ticket.whatsappId;
+  let aviso: string | undefined;
+
+  if (numeroExplicito || setorMudou) {
+    const resolvido = await ResolverNumeroDoSetor({
+      companyId: empresaId,
+      queueId: queueId !== undefined ? queueId : oldQueueId,
+      modo: "transferencia",
+      atualId: ticket.whatsappId,
+      explicitoId: numeroExplicito,
+      userId: userId ?? ticket.userId
+    });
+    numeroFinalId = resolvido.whatsappId;
+    aviso = resolvido.aviso;
+  }
+
+  const numeroMudou = !!numeroFinalId && numeroFinalId !== ticket.whatsappId;
+
+  if (numeroMudou || oldStatus === "closed") {
+    await CheckContactOpenTickets(ticket.contactId, numeroFinalId, ticket.id);
   }
 
   // Exigir motivo de encerramento, se a empresa configurou assim. Sem isso o
@@ -139,14 +158,22 @@ const UpdateTicketService = async ({
     }
   }
 
-  // Nunca deixa o ticket órfão de setor: se a transferência removeu a fila
-  // (ou tirou o atendente sem indicar outra fila) e não sobrou nenhum
-  // setor, cai automaticamente no setor marcado como padrão.
+  await SetTicketMessagesAsRead(ticket);
+
+  const ficaraFechado = (status ?? oldStatus) === "closed";
   const resultingQueueId = queueId !== undefined ? queueId : oldQueueId;
-  if (!resultingQueueId && companyId) {
-    const defaultQueue = await GetDefaultQueue(companyId);
-    if (defaultQueue) {
-      queueId = defaultQueue.id;
+  if (!resultingQueueId && !ficaraFechado) {
+    const setorDeFallback = numeroFinalId
+      ? (
+          await ResolverSetorDeEntrada({
+            whatsappId: numeroFinalId,
+            companyId: empresaId,
+            permiteMenu: false
+          })
+        ).queueId
+      : await carregarSetorPadraoId(empresaId);
+    if (setorDeFallback) {
+      queueId = setorDeFallback;
     }
   }
 
@@ -164,6 +191,10 @@ const UpdateTicketService = async ({
   };
   if (userId !== undefined) updatePayload.userId = userId;
   if (queueId !== undefined) updatePayload.queueId = queueId;
+  if (numeroMudou) updatePayload.whatsappId = numeroFinalId;
+  if (updatePayload.userId || (setorMudou && isTransfer)) {
+    updatePayload.greetingSent = true;
+  }
 
   // Conversa de pessoa conhecida não tem dono: qualquer atendente fala com o
   // gerente ou com o dono sem precisar assumir a conversa. Sem esta trava,
@@ -191,12 +222,6 @@ const UpdateTicketService = async ({
   }
 
   await ticket.update(updatePayload);
-
-  if (whatsappId) {
-    await ticket.update({
-      whatsappId
-    });
-  }
 
   await ticket.reload();
 
@@ -261,7 +286,7 @@ const UpdateTicketService = async ({
         : {})
     });
 
-  return { ticket, oldStatus, oldUserId };
+  return { ticket, oldStatus, oldUserId, ...(aviso ? { aviso } : {}) };
 };
 
 export default UpdateTicketService;

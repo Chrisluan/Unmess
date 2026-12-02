@@ -5,9 +5,14 @@ import crypto from "crypto";
 import * as Sentry from "@sentry/node";
 
 import { getIO } from "../libs/socket";
-import { companyRoom, ticketRoom } from "../libs/socketRooms";
+import {
+  companyRoom,
+  notificationRoom,
+  statusRoom,
+  ticketRoom
+} from "../libs/socketRooms";
 import { logger } from "../utils/logger";
-import { debounce } from "../helpers/Debounce";
+import { cancelDebounce, debounce } from "../helpers/Debounce";
 import formatBody from "../helpers/Mustache";
 
 import Contact from "../models/Contact";
@@ -20,7 +25,7 @@ import FindOrCreateTicketService, {
   ContagemNaoLidas
 } from "../services/TicketServices/FindOrCreateTicketService";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
-import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
+import AutoAssignTicketService from "../services/TicketServices/AutoAssignTicketService";
 import CreateContactService from "../services/ContactServices/CreateContactService";
 
 import { whatsappProvider } from "../providers/WhatsApp/whatsappProvider";
@@ -30,6 +35,7 @@ import { ROTULO_AUDIO } from "../helpers/RotuloAudio";
 import Setting from "../models/Setting";
 import { GetSettingBoolean } from "../helpers/GetSetting";
 import chatIdDoContato from "../helpers/ChatIdDoContato";
+import ResolverSetorDeEntrada from "../helpers/setores/ResolverSetorDeEntrada";
 
 const writeFileAsync = promisify(writeFile);
 
@@ -180,71 +186,141 @@ const processVcardMessage = async (
   }
 };
 
-const handleQueueLogic = async (
-  whatsappId: number,
-  messageBody: string,
+const LIMITE_DE_ENVIOS_DO_MENU = 3;
+
+const emitirTicketAtualizado = (
   ticket: Ticket,
-  contactPayload: ContactPayload
+  oldStatus: string,
+  oldUserId: number | null
+): void => {
+  const io = getIO();
+
+  if (ticket.status !== oldStatus || (ticket.userId ?? null) !== oldUserId) {
+    io.to(companyRoom(ticket.companyId))
+      .to(statusRoom(ticket.companyId, oldStatus))
+      .emit("ticket", {
+        action: "delete",
+        ticketId: ticket.id
+      });
+  }
+
+  io.to(companyRoom(ticket.companyId))
+    .to(statusRoom(ticket.companyId, ticket.status))
+    .to(notificationRoom(ticket.companyId))
+    .to(ticketRoom(ticket.companyId, ticket.id))
+    .emit("ticket", {
+      action: "update",
+      ticket
+    });
+};
+
+const gravarSetorDoTicket = async (
+  ticket: Ticket,
+  queueId: number
 ): Promise<void> => {
-  const { queues, greetingMessage } = await ShowWhatsAppService(whatsappId);
+  const oldStatus = ticket.status;
+  const oldUserId = ticket.userId ?? null;
 
-  if (queues.length === 1) {
-    await UpdateTicketService({
-      ticketData: { queueId: queues[0].id },
-      ticketId: ticket.id
-    });
+  cancelDebounce(ticket.id);
+  await ticket.update({ queueId });
+  await AutoAssignTicketService(ticket);
+  await ticket.reload();
+
+  emitirTicketAtualizado(ticket, oldStatus, oldUserId);
+};
+
+const enviarMenuDeSetores = (
+  ticket: Ticket,
+  contactPayload: ContactPayload,
+  cabecalho: string,
+  setores: { name: string }[],
+  imediato: boolean
+): void => {
+  const opcoes = setores
+    .map((setor, index) => `*${index + 1}* - ${setor.name}`)
+    .join("\n");
+
+  const body = formatBody(
+    `\u200e${[cabecalho.trim(), opcoes].filter(Boolean).join("\n")}`,
+    ticket
+  );
+
+  const enviar = async () => {
+    try {
+      await whatsappProvider.sendMessage(
+        ticket.whatsappId,
+        chatIdDoContato(contactPayload, false),
+        body
+      );
+    } catch (error) {
+      logger.error("Error sending queue options message:", error);
+    }
+  };
+
+  if (imediato) {
+    enviar();
     return;
   }
 
-  // Setor padrão: quando o admin marca uma fila como padrão, o atendimento
-  // cai direto nela, sem exigir que o cliente escolha uma opção no menu.
-  const defaultQueue = queues.find(queue => queue.isDefault);
-  if (defaultQueue) {
-    await UpdateTicketService({
-      ticketData: { queueId: defaultQueue.id },
-      ticketId: ticket.id
-    });
+  debounce(enviar, 3000, ticket.id)();
+};
+
+const handleQueueLogic = async (
+  ticket: Ticket,
+  messageBody: string,
+  contactPayload: ContactPayload,
+  greetingMessage: string | null | undefined
+): Promise<void> => {
+  const {
+    queueId,
+    aguardaEscolha,
+    setoresDoNumero
+  } = await ResolverSetorDeEntrada({
+    whatsappId: ticket.whatsappId,
+    companyId: ticket.companyId,
+    permiteMenu: true
+  });
+
+  if (queueId) {
+    await gravarSetorDoTicket(ticket, queueId);
     return;
   }
 
-  const selectedOption = messageBody;
-  const choosenQueue = queues[+selectedOption - 1];
+  if (!aguardaEscolha) return;
 
-  if (choosenQueue) {
-    // A sauda\u00e7\u00e3o do setor escolhido sai por sendQueueGreeting, no fim do
-    // handleMessage \u2014 envi\u00e1-la aqui tamb\u00e9m mandaria a mensagem duas vezes.
-    await UpdateTicketService({
-      ticketData: { queueId: choosenQueue.id },
-      ticketId: ticket.id
-    });
-  } else {
-    let options = "";
-    queues.forEach((queue, index) => {
-      options += `*${index + 1}* - ${queue.name}\n`;
-    });
-
-    const body = formatBody(
-      `\u200e${greetingMessage}\n${options}`,
-      contactPayload as any
+  const enviarMenu = (imediato: boolean) =>
+    enviarMenuDeSetores(
+      ticket,
+      contactPayload,
+      greetingMessage ?? "",
+      setoresDoNumero,
+      imediato
     );
 
-    const debouncedSentMessage = debounce(
-      async () => {
-        try {
-          await whatsappProvider.sendMessage(
-            whatsappId,
-            chatIdDoContato(contactPayload, false),
-            body
-          );
-        } catch (error) {
-          logger.error("Error sending queue options message:", error);
-        }
-      },
-      3000,
-      ticket.id
+  if (!ticket.menuEnviadoEm) {
+    const [marcados] = await Ticket.update(
+      { menuEnviadoEm: new Date(), menuTentativas: 1 },
+      { where: { id: ticket.id, menuEnviadoEm: null } }
     );
+    if (marcados > 0) enviarMenu(true);
+    return;
+  }
 
-    debouncedSentMessage();
+  const opcao = (messageBody || "").trim();
+  const escolhido = /^\d+$/.test(opcao)
+    ? setoresDoNumero[Number(opcao) - 1]
+    : undefined;
+
+  if (escolhido) {
+    // A saudação do setor escolhido sai por sendQueueGreeting, no fim do
+    // handleMessage — enviá-la aqui também mandaria a mensagem duas vezes.
+    await gravarSetorDoTicket(ticket, escolhido.id);
+    return;
+  }
+
+  if ((ticket.menuTentativas ?? 0) < LIMITE_DE_ENVIOS_DO_MENU) {
+    await ticket.increment("menuTentativas");
+    enviarMenu(false);
   }
 };
 
@@ -252,19 +328,29 @@ const handleQueueLogic = async (
  * Envia a mensagem de saudação do setor em que a conversa caiu, uma única vez.
  *
  * Fica fora do handleQueueLogic de propósito: aquele só roda para conversa sem
- * setor, e desde que o ticket passou a nascer no setor padrão isso deixou de
- * acontecer. Também não depende da associação entre conexão e setor — o
- * atendente configura a saudação no setor e espera que ela valha, sem precisar
- * amarrar setor a cada número.
+ * setor, e a conversa pode já ter nascido com o setor do número. Também não
+ * depende da associação entre conexão e setor — o atendente configura a
+ * saudação no setor e espera que ela valha, sem precisar amarrar setor a cada
+ * número.
  */
 const sendQueueGreeting = async (
   ticketId: number,
   contactPayload: ContactPayload,
   whatsappId: number
 ): Promise<void> => {
-  const ticket = await Ticket.findByPk(ticketId, { include: ["queue"] });
+  const ticket = await Ticket.findByPk(ticketId, {
+    include: ["queue", "contact", "user"]
+  });
 
-  if (!ticket || ticket.greetingSent || !ticket.queue) return;
+  if (
+    !ticket ||
+    ticket.greetingSent ||
+    !ticket.queue ||
+    ticket.isGroup ||
+    ticket.contact?.isKnown
+  ) {
+    return;
+  }
 
   const saudacao = ticket.queue.greetingMessage?.trim();
 
@@ -475,24 +561,31 @@ export const handleMessage = async (
     await processVcardMessage(processedMessage, ticket.companyId);
 
     if (
-      !ticket.queue &&
+      !ticket.queueId &&
       !contextPayload.groupContact &&
+      !ticket.isGroup &&
       !processedMessage.fromMe &&
+      contagemNaoLidas !== "manter" &&
       !ticket.userId &&
-      whatsapp.queues.length >= 1
+      !ticket.contact?.isKnown &&
+      !(ticket.greetingSent && !ticket.menuEnviadoEm)
     ) {
       await handleQueueLogic(
-        contextPayload.whatsappId,
-        processedMessage.body,
         ticket,
-        contactPayload
+        processedMessage.body,
+        contactPayload,
+        whatsapp.greetingMessage
       );
     }
 
     // Depois do roteamento, porque handleQueueLogic pode ter acabado de
     // definir o setor. Só para mensagem recebida: responder à própria
     // saudação, ou saudar um grupo, não faz sentido.
-    if (!processedMessage.fromMe && !contextPayload.groupContact) {
+    if (
+      !processedMessage.fromMe &&
+      !contextPayload.groupContact &&
+      contagemNaoLidas !== "manter"
+    ) {
       await sendQueueGreeting(
         ticket.id,
         contactPayload,

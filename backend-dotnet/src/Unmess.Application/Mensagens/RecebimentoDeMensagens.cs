@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -8,6 +7,7 @@ using Unmess.Application.Atendimento;
 using Unmess.Application.Common;
 using Unmess.Application.Configuracoes;
 using Unmess.Application.Contatos;
+using Unmess.Application.Setores;
 using Unmess.Application.Tickets;
 using Unmess.Application.WhatsappGateway;
 using Unmess.Domain.Contatos;
@@ -23,14 +23,18 @@ public sealed class RecebimentoDeMensagens(
     AberturaDeTickets abertura,
     TicketService tickets,
     RegistroDeMensagens registro,
+    ResolvedorDeSetor setores,
+    TimeProvider timeProvider,
     MensagensDoSistema sistema,
     LeitorDeConfiguracoes configuracoes,
     HorarioDeFuncionamento horario,
     ILogger<RecebimentoDeMensagens> logger)
 {
+    public const int LimiteDeEnviosDoMenu = 3;
+
     public async Task ProcessarAsync(int conexaoId, GatewayInboundMessage mensagem, CancellationToken cancellationToken)
     {
-        var conexao = await db.ConexoesWhatsapp.AsNoTracking().Include(item => item.Filas).FirstOrDefaultAsync(item => item.Id == conexaoId, cancellationToken);
+        var conexao = await db.ConexoesWhatsapp.AsNoTracking().FirstOrDefaultAsync(item => item.Id == conexaoId, cancellationToken);
         if (conexao?.EmpresaId is not { } empresaId)
         {
             logger.LogWarning("Message {MessageId} arrived for unknown connection {WhatsappId}", mensagem.Id, conexaoId);
@@ -94,13 +98,14 @@ public sealed class RecebimentoDeMensagens(
             await contatos.CriarDoVcardAsync(corpo, empresaId, cancellationToken);
         }
 
-        var semFila = rastreado.FilaId is null;
-        if (semFila && contatoDoGrupo is null && !mensagem.FromMe && rastreado.UsuarioId is null && conexao.Filas.Count >= 1)
+        var recebida = !mensagem.FromMe && contatoDoGrupo is null && contagem != ContagemDeNaoLidas.Manter;
+        if (recebida && rastreado is { FilaId: null, EhGrupo: false, UsuarioId: null } && ticket.Contato?.Conhecido != true
+            && !(rastreado.SaudacaoEnviada && rastreado.MenuEnviadoEm is null))
         {
-            await EscolherFilaAsync(conexao, corpo, ticket.Id, cancellationToken);
+            await EscolherSetorAsync(ticket.Id, empresaId, corpo, conexao.MensagemDeSaudacao, cancellationToken);
         }
 
-        if (!mensagem.FromMe && contatoDoGrupo is null)
+        if (recebida)
         {
             await sistema.SaudacaoDaFilaAsync(ticket.Id, cancellationToken);
         }
@@ -122,29 +127,68 @@ public sealed class RecebimentoDeMensagens(
         }
     }
 
-    private async Task EscolherFilaAsync(ConexaoWhatsapp conexao, string corpo, int ticketId, CancellationToken cancellationToken)
+    private async Task EscolherSetorAsync(int ticketId, int empresaId, string corpo, string? saudacao, CancellationToken cancellationToken)
     {
-        var filas = conexao.Filas.ToList();
-        var escolhida = filas.Count == 1
-            ? filas[0]
-            : filas.FirstOrDefault(fila => fila.Padrao) ??
-              (int.TryParse(corpo.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var opcao) && opcao >= 1 && opcao <= filas.Count ? filas[opcao - 1] : null);
-
-        if (escolhida is not null)
+        var ticket = await tickets.CarregarAsync(ticketId, null, cancellationToken);
+        if (ticket.ConexaoWhatsappId is not { } conexaoId)
         {
-            await tickets.AtualizarAsync(ticketId, new DadosDoTicket { FilaId = System.Text.Json.JsonSerializer.SerializeToElement(escolhida.Id) }, null, false, cancellationToken);
             return;
         }
 
-        var opcoes = new StringBuilder();
-        for (var indice = 0; indice < filas.Count; indice++)
+        var entrada = await setores.EntradaAsync(conexaoId, empresaId, true, cancellationToken);
+        if (entrada.FilaId is { } filaId)
         {
-            opcoes.Append(CultureInfo.InvariantCulture, $"*{indice + 1}* - {filas[indice].Nome}\n");
+            await GravarSetorAsync(ticket, filaId, cancellationToken);
+            return;
+        }
+        if (!entrada.AguardaEscolha)
+        {
+            return;
         }
 
-        var ticket = await tickets.CarregarAsync(ticketId, null, cancellationToken);
-        var texto = FormatadorDeMensagem.Formatar($"‎{conexao.MensagemDeSaudacao}\n{opcoes}", ticket.Contato);
-        sistema.EnviarComAtraso(ticketId, conexao.Id, EnvioPeloWhatsapp.ChatId(ticket), texto);
+        var opcoes = string.Join('\n', entrada.SetoresDoNumero.Select((setor, indice) => string.Create(CultureInfo.InvariantCulture, $"*{indice + 1}* - {setor.Nome}")));
+        var cabecalho = saudacao?.Trim();
+        var texto = FormatadorDeMensagem.Formatar($"\u200e{(string.IsNullOrEmpty(cabecalho) ? opcoes : $"{cabecalho}\n{opcoes}")}", ticket);
+
+        if (ticket.MenuEnviadoEm is null)
+        {
+            var agora = timeProvider.GetUtcNow();
+            var marcados = await db.Tickets.Where(item => item.Id == ticketId && item.MenuEnviadoEm == null)
+                .ExecuteUpdateAsync(campos => campos.SetProperty(item => item.MenuEnviadoEm, agora).SetProperty(item => item.MenuTentativas, 1).SetProperty(item => item.AtualizadoEm, agora), cancellationToken);
+            if (marcados > 0)
+            {
+                await sistema.EnviarAsync(conexaoId, EnvioPeloWhatsapp.ChatId(ticket), texto, cancellationToken);
+            }
+            return;
+        }
+
+        var escolhido = int.TryParse(corpo.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var opcao) && opcao >= 1 && opcao <= entrada.SetoresDoNumero.Count
+            ? entrada.SetoresDoNumero[opcao - 1]
+            : null;
+        if (escolhido is not null)
+        {
+            await GravarSetorAsync(ticket, escolhido.Id, cancellationToken);
+            return;
+        }
+
+        if (ticket.MenuTentativas < LimiteDeEnviosDoMenu)
+        {
+            ticket.MenuTentativas++;
+            await db.SaveChangesAsync(cancellationToken);
+            sistema.EnviarComAtraso(ticketId, conexaoId, EnvioPeloWhatsapp.ChatId(ticket), texto);
+        }
+    }
+
+    private async Task GravarSetorAsync(Ticket ticket, int filaId, CancellationToken cancellationToken)
+    {
+        var situacaoAnterior = ticket.Situacao;
+        var usuarioAnterior = ticket.UsuarioId;
+        MensagensDoSistema.CancelarPendente(ticket.Id);
+        ticket.FilaId = filaId;
+        await db.SaveChangesAsync(cancellationToken);
+        await abertura.DistribuirAsync(ticket, cancellationToken);
+        var atualizado = await tickets.CarregarAsync(ticket.Id, null, cancellationToken);
+        await tickets.AvisarAtualizacaoAsync(atualizado, situacaoAnterior, usuarioAnterior, cancellationToken);
     }
 
     private async Task<string?> CitadaConhecidaAsync(string? citadaId, CancellationToken cancellationToken) =>
@@ -181,6 +225,14 @@ public sealed class MensagensDoSistema(
         }
     }
 
+    public static void CancelarPendente(int ticketId)
+    {
+        if (Pendentes.TryRemove(ticketId, out var pendente))
+        {
+            pendente.Cancel();
+        }
+    }
+
     public void EnviarComAtraso(int ticketId, int conexaoId, string chatId, string texto)
     {
         var cancelamento = new CancellationTokenSource();
@@ -213,7 +265,7 @@ public sealed class MensagensDoSistema(
     {
         var ticket = await db.Tickets.Include(item => item.Fila).Include(item => item.Contato).Include(item => item.Usuario)
             .FirstOrDefaultAsync(item => item.Id == ticketId, cancellationToken);
-        if (ticket is null || ticket.SaudacaoEnviada || ticket.Fila is null || ticket.ConexaoWhatsappId is not { } conexaoId)
+        if (ticket is null || ticket.SaudacaoEnviada || ticket.Fila is null || ticket.EhGrupo || ticket.Contato?.Conhecido == true || ticket.ConexaoWhatsappId is not { } conexaoId)
         {
             return;
         }

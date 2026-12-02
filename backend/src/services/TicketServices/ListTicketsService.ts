@@ -8,15 +8,15 @@ import {
 import { startOfDay, endOfDay, parseISO } from "date-fns";
 
 import AppError from "../../errors/AppError";
+import { alcanca } from "../../helpers/permissions/escopos";
 import {
-  EscopoResolvido,
-  alcanca,
-  filtroDeEscopo
-} from "../../helpers/permissions/escopos";
+  ContextoDeVisibilidade,
+  restringirAoVisivel,
+  temVisaoTotal
+} from "../../helpers/permissions/visibilidadeDeTickets";
 import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
 import Queue from "../../models/Queue";
-import ShowUserService from "../UserServices/ShowUserService";
 import Whatsapp from "../../models/Whatsapp";
 import Tag from "../../models/Tag";
 import { buildTabWhere, buildContactWhere } from "../../helpers/TicketTabRules";
@@ -25,12 +25,12 @@ interface Request {
   searchParam?: string;
   pageNumber?: string;
   status?: string;
-  tab?: string; // "myTickets" | "attending" | "waiting" | "groups" | undefined (usa status normal, ex: closed)
+  tab?: string; // "myTickets" | "attending" | "waiting" | "known" | "groups" | "closed" | undefined (usa status normal)
   date?: string;
   showAll?: string;
   userId: string;
   withUnreadMessages?: string;
-  queueIds: number[];
+  queueIds?: number[];
   /** Filtro por conexão (número de WhatsApp). Vazio = todas. */
   whatsappIds?: number[];
   /** Filtro por etiqueta. Vazio = todas. */
@@ -42,12 +42,7 @@ interface Request {
   userIds?: number[];
   /** "only" = só grupos, "exclude" = só individuais, undefined = tudo. */
   groups?: string;
-  /**
-   * As conexões que quem pediu alcança — diferente do filtro acima, que é
-   * escolha da pessoa. Ausente é "sem restrição", para as chamadas internas
-   * do sistema, que não são feitas em nome de ninguém.
-   */
-  escopoDeConexoes?: EscopoResolvido;
+  visibilidade: ContextoDeVisibilidade;
   companyId: number;
 }
 
@@ -71,13 +66,20 @@ const ListTicketsService = async ({
   tagIds,
   userIds,
   groups,
-  escopoDeConexoes,
+  visibilidade,
   companyId
 }: Request): Promise<Response> => {
+  const setoresFiltrados =
+    queueIds ?? (temVisaoTotal(visibilidade) ? undefined : visibilidade.queueIds);
+
+  const filtroDeSetores: WhereAttributeHash = setoresFiltrados
+    ? { queueId: { [Op.or]: [setoresFiltrados, null] } }
+    : {};
+
   let whereCondition: Filterable["where"] = {
     companyId,
     [Op.or]: [{ userId }, { status: "pending" }],
-    queueId: { [Op.or]: [queueIds, null] }
+    ...filtroDeSetores
   };
   let includeCondition: Includeable[];
 
@@ -107,14 +109,14 @@ const ListTicketsService = async ({
     }
   ];
 
-  if (showAll === "true") {
-    whereCondition = { companyId, queueId: { [Op.or]: [queueIds, null] } };
+  if (showAll === "true" && temVisaoTotal(visibilidade)) {
+    whereCondition = { companyId, ...filtroDeSetores };
   }
 
   // As abas do painel são definidas uma única vez em TicketTabRules, de onde
   // saem tanto esta cláusula quanto a regra que o frontend recebe pela API.
   const tabWhere = tab
-    ? buildTabWhere(tab, { companyId, userId, queueIds })
+    ? buildTabWhere(tab, { companyId, userId, queueIds: setoresFiltrados })
     : null;
 
   if (tabWhere) {
@@ -209,6 +211,7 @@ const ListTicketsService = async ({
   if (date) {
     whereCondition = {
       companyId,
+      ...filtroDeSetores,
       createdAt: {
         [Op.between]: [+startOfDay(parseISO(date)), +endOfDay(parseISO(date))]
       }
@@ -216,32 +219,18 @@ const ListTicketsService = async ({
   }
 
   if (withUnreadMessages === "true") {
-    const user = await ShowUserService(userId);
-    const userQueueIds = user.queues.map(queue => queue.id);
-
     whereCondition = {
       companyId,
       [Op.or]: [{ userId }, { status: "pending" }],
-      queueId: { [Op.or]: [userQueueIds, null] },
+      ...filtroDeSetores,
       unreadMessages: { [Op.gt]: 0 }
     };
   }
 
-  /**
-   * Filtro por conexão, e o escopo de conexões por cima dele.
-   *
-   * Aplicados por último, depois de todas as reatribuições de whereCondition
-   * acima, para nunca serem sobrescritos por aba/data/não-lidas.
-   *
-   * O escopo entra por interseção: pedir um número que não se alcança encurta
-   * a lista até ela ficar vazia, e nunca a alarga. Um `whatsappId` nulo
-   * continua passando — conversa sem conexão registrada não pertence a escopo
-   * nenhum, do mesmo jeito que a fila nula já é tratada acima.
-   */
   const pedidas = whatsappIds && whatsappIds.length > 0 ? whatsappIds : null;
 
   const permitidas = pedidas
-    ? pedidas.filter(id => alcanca(escopoDeConexoes, id))
+    ? pedidas.filter(id => alcanca(visibilidade.connection, id))
     : null;
 
   if (permitidas) {
@@ -249,9 +238,6 @@ const ListTicketsService = async ({
       ...whereCondition,
       whatsappId: { [Op.in]: permitidas }
     };
-  } else {
-    const restricao = filtroDeEscopo(escopoDeConexoes, "whatsappId");
-    if (restricao) whereCondition = { ...whereCondition, ...restricao };
   }
 
   // Filtro por atendente. Mesma posição do filtro de conexão, e pelo mesmo
@@ -293,7 +279,7 @@ const ListTicketsService = async ({
   const offset = limit * (+pageNumber - 1);
 
   const { count, rows: tickets } = await Ticket.findAndCountAll({
-    where: whereCondition,
+    where: restringirAoVisivel(whereCondition ?? {}, visibilidade),
     include: includeCondition,
     distinct: true,
     limit,

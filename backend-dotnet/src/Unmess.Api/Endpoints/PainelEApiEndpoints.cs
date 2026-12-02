@@ -39,13 +39,13 @@ public static class PainelEApiEndpoints
             var midias = formulario.Files.GetFiles("medias")
                 .Select(arquivo => new ArquivoEnviado(arquivo.FileName, arquivo.ContentType, arquivo.Length, arquivo.OpenReadStream)).ToList();
             return new PedidoDaApi(formulario["number"].FirstOrDefault(), formulario["body"].FirstOrDefault(),
-                formulario.ContainsKey("whatsappId"), formulario["whatsappId"].FirstOrDefault(), formulario["quotedMsg[id]"].FirstOrDefault(), midias);
+                formulario["whatsappId"].FirstOrDefault(), formulario["queueId"].FirstOrDefault(), formulario["quotedMsg[id]"].FirstOrDefault(), midias);
         }
 
         var corpo = await CorpoAsync(request, cancellationToken) as JsonObject ?? [];
         var citadaId = corpo["quotedMsg"] is JsonObject citada ? CorpoDoCatalogo.Texto(citada["id"]) : null;
         return new PedidoDaApi(CorpoDoCatalogo.Texto(corpo["number"]), CorpoDoCatalogo.Texto(corpo["body"]),
-            corpo.ContainsKey("whatsappId"), CorpoDoCatalogo.Texto(corpo["whatsappId"]), citadaId, []);
+            CorpoDoCatalogo.Texto(corpo["whatsappId"]), CorpoDoCatalogo.Texto(corpo["queueId"]), citadaId, []);
     }
 
     private static async Task<JsonNode?> CorpoAsync(HttpRequest request, CancellationToken cancellationToken)

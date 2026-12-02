@@ -3,12 +3,21 @@ import { fn, col } from "sequelize";
 import Queue from "../../models/Queue";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
+import Whatsapp from "../../models/Whatsapp";
+
+interface NumeroDoSetor {
+  id: number;
+  name: string;
+  status: string;
+  isDefault: boolean;
+}
 
 interface Setor {
   id: number;
   name: string;
   color: string;
   isDefault: boolean;
+  numeros: NumeroDoSetor[];
 }
 
 interface Atendente {
@@ -16,6 +25,7 @@ interface Atendente {
   name: string;
   online: boolean;
   lastSeenAt: Date | null;
+  whatsappId: number | null;
   emAtendimento: number;
   queues: Pick<Setor, "id" | "name" | "color">[];
 }
@@ -42,11 +52,24 @@ const ListarDestinosDeTransferenciaService = async (
     Queue.findAll({
       where: { companyId },
       attributes: ["id", "name", "color", "isDefault"],
-      order: [["name", "ASC"]]
+      include: [
+        {
+          model: Whatsapp,
+          as: "whatsapps",
+          where: { companyId },
+          attributes: ["id", "name", "status", "isDefault"],
+          through: { attributes: [] },
+          required: false
+        }
+      ],
+      order: [
+        ["name", "ASC"],
+        [{ model: Whatsapp, as: "whatsapps" }, "id", "ASC"]
+      ]
     }),
     User.findAll({
       where: { companyId },
-      attributes: ["id", "name", "online", "lastSeenAt"],
+      attributes: ["id", "name", "online", "lastSeenAt", "whatsappId"],
       include: [
         {
           model: Queue,
@@ -75,13 +98,20 @@ const ListarDestinosDeTransferenciaService = async (
       id: fila.id,
       name: fila.name,
       color: fila.color,
-      isDefault: Boolean(fila.isDefault)
+      isDefault: Boolean(fila.isDefault),
+      numeros: (fila.whatsapps || []).map(numero => ({
+        id: numero.id,
+        name: numero.name,
+        status: numero.status,
+        isDefault: Boolean(numero.isDefault)
+      }))
     })),
     atendentes: usuarios.map(usuario => ({
       id: usuario.id,
       name: usuario.name,
       online: Boolean(usuario.online),
       lastSeenAt: usuario.lastSeenAt || null,
+      whatsappId: usuario.whatsappId || null,
       emAtendimento: cargaPorUsuario.get(usuario.id) || 0,
       queues: (usuario.queues || []).map(fila => ({
         id: fila.id,

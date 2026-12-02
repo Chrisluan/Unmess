@@ -18,11 +18,14 @@ import Janela, { SecaoDaJanela } from "../Janela";
 import ContactModal from "../ContactModal";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 
 const filter = createFilterOptions({
 	trim: true,
 });
+
+const OPCOES_VAZIAS = { setores: [], numeros: [] };
+
+const conectado = numero => numero.status === "CONNECTED";
 
 const NewTicketModal = ({ modalOpen, onClose }) => {
 	const history = useHistory();
@@ -37,27 +40,60 @@ const NewTicketModal = ({ modalOpen, onClose }) => {
 	const [newContact, setNewContact] = useState({});
 	const [contactModalOpen, setContactModalOpen] = useState(false);
 	const { user } = useContext(AuthContext);
-	const { whatsApps } = useContext(WhatsAppsContext);
+	const [opcoes, setOpcoes] = useState(OPCOES_VAZIAS);
+	const [selectedQueueId, setSelectedQueueId] = useState("");
 	const [selectedWhatsappId, setSelectedWhatsappId] = useState("");
 
-	// Só faz sentido enviar por conexão ativa.
-	const connectedWhatsapps = (whatsApps || []).filter(
-		w => w.status === "CONNECTED"
+	useEffect(() => {
+		if (!modalOpen) return;
+		let ativo = true;
+		api
+			.get("/tickets/opcoes-de-inicio")
+			.then(({ data }) => {
+				if (!ativo) return;
+				const setores = data?.setores || [];
+				setOpcoes({ setores, numeros: data?.numeros || [] });
+				setSelectedQueueId(prev =>
+					prev || (setores.length === 1 ? setores[0].id : "")
+				);
+			})
+			.catch(err => {
+				if (ativo) toastError(err);
+			});
+		return () => {
+			ativo = false;
+		};
+	}, [modalOpen]);
+
+	const setorEscolhido = opcoes.setores.find(
+		setor => setor.id === selectedQueueId
 	);
+	const numerosDoSetorConectados = (setorEscolhido?.numeros || []).filter(
+		conectado
+	);
+	const setorSemConectado =
+		!!setorEscolhido &&
+		setorEscolhido.numeros.length > 0 &&
+		numerosDoSetorConectados.length === 0;
+	const connectedWhatsapps =
+		setorEscolhido && numerosDoSetorConectados.length > 0
+			? numerosDoSetorConectados
+			: opcoes.numeros.filter(conectado);
 
 	// Pré-seleciona: conexão preferencial do usuário → padrão da empresa →
 	// primeira conectada. O atendente ainda pode trocar antes de abrir o chat.
 	useEffect(() => {
-		if (!modalOpen || connectedWhatsapps.length === 0) return;
+		if (!modalOpen) return;
+		if (connectedWhatsapps.some(w => w.id === selectedWhatsappId)) return;
 
 		const preferred =
 			connectedWhatsapps.find(w => w.id === user?.whatsappId) ||
 			connectedWhatsapps.find(w => w.isDefault) ||
 			connectedWhatsapps[0];
 
-		setSelectedWhatsappId(prev => prev || preferred.id);
+		setSelectedWhatsappId(preferred ? preferred.id : "");
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [modalOpen, whatsApps]);
+	}, [modalOpen, opcoes, selectedQueueId]);
 
 	useEffect(() => {
 		if (!modalOpen || searchParam.length < 3) {
@@ -88,6 +124,9 @@ const NewTicketModal = ({ modalOpen, onClose }) => {
 		onClose();
 		setSearchParam("");
 		setSelectedContact(null);
+		setOpcoes(OPCOES_VAZIAS);
+		setSelectedQueueId("");
+		setSelectedWhatsappId("");
 	};
 
 	const handleSaveTicket = async contactId => {
@@ -98,6 +137,7 @@ const NewTicketModal = ({ modalOpen, onClose }) => {
 				contactId: contactId,
 				userId: user.id,
 				status: "open",
+				queueId: selectedQueueId || undefined,
 				whatsappId: selectedWhatsappId || undefined,
 			});
 			history.push(`/tickets/${ticket.id}`);
@@ -222,6 +262,31 @@ const NewTicketModal = ({ modalOpen, onClose }) => {
 						)}
 					/>
 				</SecaoDaJanela>
+				{opcoes.setores.length > 0 && (
+					<SecaoDaJanela rotulo={i18n.t("newTicketModal.queue")}>
+						<FormControl variant="outlined" size="small" fullWidth>
+							<Select
+								value={selectedQueueId}
+								onChange={e => setSelectedQueueId(e.target.value)}
+								displayEmpty
+							>
+								<MenuItem value="">
+									{i18n.t("newTicketModal.queueNone")}
+								</MenuItem>
+								{opcoes.setores.map(setor => (
+									<MenuItem key={setor.id} value={setor.id}>
+										{setor.name}
+									</MenuItem>
+								))}
+							</Select>
+							<FormHelperText error={setorSemConectado}>
+								{setorSemConectado
+									? i18n.t("newTicketModal.queueNoConnection")
+									: i18n.t("newTicketModal.queueHelper")}
+							</FormHelperText>
+						</FormControl>
+					</SecaoDaJanela>
+				)}
 				{/* Com um número só, escolher é ruído: ele já vem marcado. */}
 				{connectedWhatsapps.length !== 1 && (
 					<SecaoDaJanela rotulo={i18n.t("newTicketModal.connection")}>

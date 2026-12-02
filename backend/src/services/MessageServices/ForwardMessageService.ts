@@ -1,10 +1,10 @@
 import fs from "fs";
 import path from "path";
+import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
-import Contact from "../../models/Contact";
 import uploadConfig from "../../config/upload";
 import { whatsappProvider } from "../../providers/WhatsApp";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
@@ -92,12 +92,16 @@ const ForwardMessageService = async ({
 
     // Reaproveita chat aberto/pendente do contato; só cria um novo se não houver.
     const existing = await Ticket.findOne({
-      where: { contactId: contact.id, companyId },
+      where: {
+        contactId: contact.id,
+        companyId,
+        status: { [Op.in]: ["open", "pending"] }
+      },
       order: [["updatedAt", "DESC"]],
-      include: [{ model: Contact, as: "contact" }]
+      attributes: ["id"]
     });
 
-    if (existing && ["open", "pending"].includes(existing.status)) {
+    if (existing) {
       targetTicket = await ShowTicketService(existing.id, companyId);
     } else {
       const created = await CreateTicketService({

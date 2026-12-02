@@ -92,25 +92,39 @@ public static class RegrasDeConsistencia
                 return ["A mensagem de transferência está ligada, mas sem texto: nada é enviado ao cliente."];
             }),
 
-        new("distribuicao-sem-atendente-na-fila-padrao", "Distribuição automática com fila padrão vazia", Severidades.Bloqueia,
-            [Gatilhos.Configuracao, Gatilhos.Fila], new("/Queues", "Pôr atendentes na fila"),
+        new("distribuicao-sem-atendente-na-fila-padrao", "Distribuição automática com setor padrão vazio", Severidades.Bloqueia,
+            [Gatilhos.Configuracao, Gatilhos.Fila], new("/Queues", "Pôr atendentes no setor"),
             async dados =>
             {
                 if (!Ligado(await dados.ConfiguracaoAsync("autoAssignTickets"))) return Nenhum;
                 var padrao = (await dados.FilasAsync()).FirstOrDefault(fila => fila.Padrao);
                 if (padrao is null || padrao.Usuarios > 0) return Nenhum;
-                return [$"A distribuição automática está ligada e toda conversa nova entra na fila padrão \"{padrao.Nome}\", que não tem nenhum atendente. Nenhuma conversa é distribuída."];
+                return [$"A distribuição automática está ligada e as conversas dos números sem setor entram no setor padrão \"{padrao.Nome}\", que não tem nenhum atendente. Essas conversas não são distribuídas."];
             }),
 
-        new("fila-padrao-desliga-menu", "Fila padrão impede o menu de filas", Severidades.Aviso,
-            [Gatilhos.Fila, Gatilhos.Conexao], new("/Queues", "Rever a fila padrão"),
+        new("numero-com-varios-setores-sem-saudacao", "Número com menu de setores sem saudação", Severidades.Aviso,
+            [Gatilhos.Conexao, Gatilhos.Fila], new(Ajustes("conexoes"), "Escrever a saudação"),
+            async dados => (await dados.ConexoesAsync())
+                .Where(conexao => conexao.Filas.Count > 1 && string.IsNullOrWhiteSpace(conexao.Saudacao))
+                .Select(conexao => $"O número \"{conexao.Nome}\" atende {conexao.Filas.Count} setores e mostra o menu de setores ao cliente, mas está sem saudação: o menu chega sem nenhuma mensagem de abertura.")
+                .ToList()),
+
+        new("setor-sem-numero", "Setor sem número", Severidades.Aviso,
+            [Gatilhos.Fila, Gatilhos.Conexao], new(Ajustes("conexoes"), "Escolher os setores dos números"),
+            async dados => (await dados.FilasAsync())
+                .Where(fila => fila.Conexoes.Count == 0)
+                .Select(fila => $"O setor \"{fila.Nome}\" não é atendido por nenhum número: nenhuma conversa nova chega a ele, só por transferência.")
+                .ToList()),
+
+        new("numero-sem-setor-sem-padrao", "Número sem setor e empresa sem setor padrão", Severidades.Aviso,
+            [Gatilhos.Conexao, Gatilhos.Fila], new("/Queues", "Escolher o setor padrão"),
             async dados =>
             {
-                var padrao = (await dados.FilasAsync()).FirstOrDefault(fila => fila.Padrao);
-                if (padrao is null) return Nenhum;
+                var filas = await dados.FilasAsync();
+                if (filas.Count == 0 || filas.Any(fila => fila.Padrao)) return Nenhum;
                 return (await dados.ConexoesAsync())
-                    .Where(conexao => conexao.Filas.Count > 1)
-                    .Select(conexao => $"A conexão \"{conexao.Nome}\" tem {conexao.Filas.Count} filas e saudação com menu, mas toda conversa nova já entra na fila padrão \"{padrao.Nome}\": o cliente nunca vê o menu.")
+                    .Where(conexao => conexao.Filas.Count == 0)
+                    .Select(conexao => $"O número \"{conexao.Nome}\" não atende nenhum setor e a empresa não tem setor padrão: as conversas que chegam por ele ficam sem setor.")
                     .ToList();
             }),
 

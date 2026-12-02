@@ -1,6 +1,9 @@
 const messages = {
   pt: {
     translations: {
+      avisos: {
+        AVISO_NUMERO_DO_SETOR_DESCONECTADO: "Os números do setor de destino estão desconectados. A conversa continua pelo número atual.",
+      },
       signup: {
         title: "Cadastre-se",
         toasts: {
@@ -153,6 +156,10 @@ const messages = {
           },
         },
         table: {
+          queuesMenuHelp: "Com dois ou mais setores, o cliente escolhe o setor num menu.",
+          noQueuesHelp: "Sem setor, as conversas deste número caem no setor padrão.",
+          noQueues: "Nenhum setor",
+          queues: "Setores",
           name: "Nome",
           number: "Número",
           status: "Status",
@@ -168,6 +175,7 @@ const messages = {
           edit: "Editar conexão",
         },
         form: {
+          queuesHelp: "Com um setor, as conversas deste número caem nele. Com dois ou mais, o cliente escolhe num menu (a saudação vira o cabeçalho do menu). Sem setor, caem no setor padrão.",
           name: "Nome da conexão",
           nameHelp:
             "Só para identificar o número dentro do sistema (ex: Vendas, Suporte). O cliente não vê.",
@@ -175,8 +183,7 @@ const messages = {
           defaultHelp:
             "É por ele que saem as conversas iniciadas pelo sistema quando nenhum outro é escolhido.",
           greetingMessage: "Mensagem de saudação",
-          greetingHelp:
-            "Enviada quando o cliente escreve pela primeira vez neste número. Se houver mais de um setor, é nela que se pede para escolher.",
+          greetingHelp: "Com dois ou mais setores, vira o cabeçalho do menu em que o cliente escolhe o setor. Com um setor ou nenhum, quem cumprimenta é a saudação do setor.",
           farewellMessage: "Mensagem de despedida",
           farewellHelp:
             "Enviada quando o atendimento é encerrado. Deixe em branco para não enviar nada.",
@@ -495,6 +502,7 @@ const messages = {
         success: "Resposta Rápida salva com sucesso.",
       },
       queueModal: {
+        success: "Setor salvo com sucesso.",
         title: {
           add: "Novo setor",
           edit: "Editar setor",
@@ -508,7 +516,7 @@ const messages = {
           greetingHelp:
             "Enviada automaticamente ao cliente quando a conversa entra neste setor. Deixe em branco para não enviar nada.",
           isDefault: "Setor padrão",
-          isDefaultHelp: "Conversas sem setor definido caem automaticamente neste setor. Só pode existir um setor padrão por vez.",
+          isDefaultHelp: "O setor padrão recebe as conversas de números que não têm setor e as que ficariam sem setor. Só pode existir um setor padrão por vez.",
         },
         buttons: {
           okAdd: "Adicionar",
@@ -522,6 +530,7 @@ const messages = {
           edit: "Editar usuário",
         },
         form: {
+          whatsappNotInQueues: "Este número não atende nenhum setor deste usuário. As conversas saem pelos números de cada setor, então esta preferência quase nunca vai valer.",
           name: "Nome",
           email: "Email",
           password: "Senha",
@@ -588,6 +597,8 @@ const messages = {
         },
       },
       transferTicketModal: {
+        abrirConversaExistente: "Abrir conversa existente",
+        conflito: "Este contato já tem uma conversa aberta no número de destino.",
         title: "Transferir conversa",
         helper:
           "Escolha um atendente, um setor, ou os dois. Só com setor, a conversa volta para a fila de espera dele.",
@@ -598,8 +609,7 @@ const messages = {
         fieldQueuePlaceholder: "Selecione um setor",
         fieldConnectionPlaceholder: "Selecione uma conexão",
         noOptions: "Nenhum usuário encontrado com esse nome",
-        removeQueueHelp:
-          "Se remover o setor e não sobrar nenhum, a conversa vai para o setor padrão.",
+        removeQueueHelp: "Se remover o setor, a conversa fica no setor do número que a atende (ou no setor padrão, se o número não tiver setor).",
         buttons: {
           ok: "Transferir",
           cancel: "Cancelar",
@@ -702,6 +712,10 @@ const messages = {
         },
       },
       newTicketModal: {
+        queueNoConnection: "Os números deste setor estão desconectados. Escolha outro número abaixo para enviar.",
+        queueHelper: "A conversa nasce neste setor e sai por um número dele.",
+        queueNone: "Sem escolher (definido pelo número)",
+        queue: "Setor",
         title: "Nova conversa",
         fieldLabel: "Buscar contato pelo nome ou número",
         add: "Adicionar",
@@ -780,6 +794,13 @@ const messages = {
         description:
           "Setores organizam o atendimento por área (Vendas, Suporte, Financeiro). Cada conversa entra em um setor, e o atendente vê apenas os setores dos quais faz parte.",
         table: {
+          whatsappDisconnected: "Desconectado",
+          whatsappConnected: "Conectado",
+          usersCount: "{{count}} atendente(s)",
+          noUsers: "Nenhum atendente",
+          noWhatsapps: "Nenhum número",
+          users: "Atendentes",
+          whatsapps: "Números",
           name: "Nome",
           color: "Cor",
           greeting: "Mensagem de saudação",
@@ -790,9 +811,13 @@ const messages = {
           add: "Novo setor",
         },
         confirmationModal: {
+          targetNone: "Deixar sem setor",
+          targetDefault: "Setor padrão ({{name}})",
+          targetHelp: "Vale para as conversas abertas e aguardando deste setor.",
+          targetLabel: "Mover as conversas abertas para",
+          deletingDefault: "Este é o setor padrão. Depois de excluí-lo, marque outro setor como padrão; senão, as conversas de números sem setor ficam sem setor.",
           deleteTitle: "Excluir",
-          deleteMessage:
-            "Essa ação não pode ser desfeita. As conversas deste setor continuam existindo, mas ficam sem setor atribuído.",
+          deleteMessage: "Essa ação não pode ser desfeita. Os números e atendentes deixam de ter este setor. As conversas abertas e aguardando vão para o setor de destino, ou ficam sem setor se não houver; as encerradas ficam sem setor.",
         },
       },
       companies: {
@@ -1322,6 +1347,7 @@ const messages = {
         generic: "Não foi possível concluir a operação. Tente novamente.",
       },
       backendErrors: {
+        ERR_QUEUE_INVALID_TARGET: "Escolha outro setor da empresa para receber as conversas do setor excluído.",
         ERR_PEDIDO_JA_GERADO: "Este orçamento já tem pedido gerado.",
         ERR_PEDIDO_FORA_DO_FUNIL: "Só um orçamento do funil de vendas gera pedido.",
         ERR_PEDIDO_SEM_ITENS: "Inclua ao menos um item antes de gerar o pedido.",
@@ -1388,8 +1414,14 @@ const messages = {
         ERR_CREATING_TICKET: "Erro ao criar a conversa no banco de dados.",
         ERR_FETCH_WAPP_MSG:
           "Erro ao buscar a mensagem no WhtasApp, talvez ela seja muito antiga.",
-        ERR_QUEUE_COLOR_ALREADY_EXISTS:
-          "Esta cor já está em uso, escolha outra.",
+        ERR_QUEUE_NOT_FOUND: "Setor não encontrado.",
+        ERR_QUEUE_INVALID_NAME: "Dê ao setor um nome entre 2 e 50 caracteres.",
+        ERR_QUEUE_NAME_ALREADY_EXISTS: "Já existe um setor com esse nome.",
+        ERR_QUEUE_INVALID_COLOR: "Escolha uma cor válida para o setor.",
+        ERR_QUEUE_NO_CONNECTED_WAPP:
+          "Nenhum número deste setor está conectado. Reconecte o número do setor ou escolha outro número.",
+        ERR_WAPP_NOT_IN_QUEUE:
+          "Este número não atende o setor escolhido. Escolha um número do setor.",
         ERR_WAPP_GREETING_REQUIRED:
           "A mensagem de saudação é obrigatória quando existe mais de um setor.",
       },

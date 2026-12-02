@@ -5,7 +5,7 @@ namespace Unmess.Application.Usuarios;
 public static class UsuarioMapeamento
 {
     public static IReadOnlyList<FilaResumo> FilasResumidas(Usuario usuario) =>
-        usuario.Filas.OrderBy(fila => fila.Nome, StringComparer.OrdinalIgnoreCase)
+        usuario.Filas.Where(fila => usuario.EmpresaId is not null && fila.EmpresaId == usuario.EmpresaId).OrderBy(fila => fila.Nome, StringComparer.OrdinalIgnoreCase)
             .Select(fila => new FilaResumo(fila.Id, fila.Nome, fila.Cor))
             .ToList();
 

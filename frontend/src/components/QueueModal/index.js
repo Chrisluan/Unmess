@@ -53,13 +53,19 @@ const useStyles = makeStyles(theme => ({
 	},
 }));
 
+const COR_DO_SETOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 const QueueSchema = Yup.object().shape({
 	name: Yup.string()
-		.min(2, "Too Short!")
-		.max(50, "Too Long!")
-		.required("Required"),
-	color: Yup.string().min(3, "Too Short!").max(9, "Too Long!").required(),
-	greetingMessage: Yup.string(),
+		.trim()
+		.min(2, () => i18n.t("backendErrors.ERR_QUEUE_INVALID_NAME"))
+		.max(50, () => i18n.t("backendErrors.ERR_QUEUE_INVALID_NAME"))
+		.required(() => i18n.t("backendErrors.ERR_QUEUE_INVALID_NAME")),
+	color: Yup.string()
+		.trim()
+		.matches(COR_DO_SETOR, () => i18n.t("backendErrors.ERR_QUEUE_INVALID_COLOR"))
+		.required(() => i18n.t("backendErrors.ERR_QUEUE_INVALID_COLOR")),
+	greetingMessage: Yup.string().nullable(),
 });
 
 const QueueModal = ({ open, onClose, queueId }) => {
@@ -81,8 +87,11 @@ const QueueModal = ({ open, onClose, queueId }) => {
 			if (!queueId) return;
 			try {
 				const { data } = await api.get(`/queue/${queueId}`);
-				setQueue(prevState => {
-					return { ...prevState, ...data };
+				setQueue({
+					name: data.name ?? "",
+					color: data.color ?? "",
+					greetingMessage: data.greetingMessage ?? "",
+					isDefault: Boolean(data.isDefault),
 				});
 			} catch (err) {
 				toastError(err);
@@ -105,13 +114,20 @@ const QueueModal = ({ open, onClose, queueId }) => {
 	};
 
 	const handleSaveQueue = async values => {
+		const queueData = {
+			name: values.name.trim(),
+			color: values.color.trim(),
+			greetingMessage: values.greetingMessage ?? "",
+			isDefault: Boolean(values.isDefault),
+		};
+
 		try {
 			if (queueId) {
-				await api.put(`/queue/${queueId}`, values);
+				await api.put(`/queue/${queueId}`, queueData);
 			} else {
-				await api.post("/queue", values);
+				await api.post("/queue", queueData);
 			}
-			toast.success("Queue saved successfully");
+			toast.success(i18n.t("queueModal.success"));
 			handleClose();
 		} catch (err) {
 			toastError(err);
@@ -130,14 +146,11 @@ const QueueModal = ({ open, onClose, queueId }) => {
 					initialValues={queue}
 					enableReinitialize={true}
 					validationSchema={QueueSchema}
-					onSubmit={(values, actions) => {
-						setTimeout(() => {
-							handleSaveQueue(values);
-							actions.setSubmitting(false);
-						}, 400);
+					onSubmit={async values => {
+						await handleSaveQueue(values);
 					}}
 				>
-					{({ touched, errors, isSubmitting, values }) => (
+					{({ touched, errors, isSubmitting, values, setFieldValue }) => (
 						<Form>
 							<DialogContent dividers>
 								<Field
@@ -190,12 +203,8 @@ const QueueModal = ({ open, onClose, queueId }) => {
 								<ColorPicker
 									open={colorPickerModalOpen}
 									handleClose={() => setColorPickerModalOpen(false)}
-									onChange={color => {
-										values.color = color;
-										setQueue(() => {
-											return { ...values, color };
-										});
-									}}
+									currentColor={values.color}
+									onChange={color => setFieldValue("color", color)}
 								/>
 								<div>
 									<Field
