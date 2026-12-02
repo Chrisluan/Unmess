@@ -104,7 +104,7 @@ public sealed class MensagemService(
             {
                 var legenda = string.IsNullOrEmpty(dados.Corpo) ? null : FormatadorDeMensagem.Formatar(dados.Corpo, ticket.Contato);
                 var midia = await envio.PrepararUploadAsync(arquivo, legenda, cancellationToken);
-                await envio.EnviarMidiaAsync(ticket, midia, string.IsNullOrEmpty(dados.Corpo) ? arquivo.NomeOriginal : dados.Corpo, null, cancellationToken);
+                await envio.EnviarMidiaAsync(ticket, midia, EnvioPeloWhatsapp.Previa(midia, dados.Corpo, arquivo.NomeOriginal), null, cancellationToken);
             }
             return;
         }

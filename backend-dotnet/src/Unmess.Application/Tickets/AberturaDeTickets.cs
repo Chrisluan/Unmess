@@ -7,6 +7,13 @@ using Unmess.Domain.Tickets;
 
 namespace Unmess.Application.Tickets;
 
+public enum ContagemDeNaoLidas
+{
+    Somar,
+    Zerar,
+    Manter
+}
+
 public sealed class AberturaDeTickets(
     IUnmessDbContext db,
     TicketService tickets,
@@ -14,7 +21,7 @@ public sealed class AberturaDeTickets(
     TimeProvider timeProvider,
     ILogger<AberturaDeTickets> logger)
 {
-    public async Task<Ticket> ObterOuCriarAsync(Contato contato, int conexaoId, bool semNovaNaoLida, Contato? contatoDoGrupo, CancellationToken cancellationToken)
+    public async Task<Ticket> ObterOuCriarAsync(Contato contato, int conexaoId, ContagemDeNaoLidas contagem, Contato? contatoDoGrupo, CancellationToken cancellationToken)
     {
         var contatoDoTicket = contatoDoGrupo ?? contato;
         var empresaId = contatoDoTicket.EmpresaId ?? 0;
@@ -25,7 +32,7 @@ public sealed class AberturaDeTickets(
             .FirstOrDefaultAsync(cancellationToken);
         if (ticket is not null)
         {
-            ticket.MensagensNaoLidas = NaoLidas(ticket, semNovaNaoLida);
+            ticket.MensagensNaoLidas = NaoLidas(ticket, contagem);
         }
 
         if (ticket is null && contatoDoGrupo is not null)
@@ -37,7 +44,7 @@ public sealed class AberturaDeTickets(
                 ticket.Situacao = SituacoesDoTicket.Pendente;
                 ticket.UsuarioId = null;
                 ticket.SituacaoDeEncerramentoId = null;
-                ticket.MensagensNaoLidas = NaoLidas(ticket, semNovaNaoLida, reiniciar: true);
+                ticket.MensagensNaoLidas = NaoLidasIniciais(contagem);
             }
         }
 
@@ -53,7 +60,7 @@ public sealed class AberturaDeTickets(
                 ticket.Situacao = SituacoesDoTicket.Pendente;
                 ticket.UsuarioId = null;
                 ticket.SituacaoDeEncerramentoId = null;
-                ticket.MensagensNaoLidas = NaoLidas(ticket, semNovaNaoLida, reiniciar: true);
+                ticket.MensagensNaoLidas = NaoLidasIniciais(contagem);
             }
         }
 
@@ -66,7 +73,7 @@ public sealed class AberturaDeTickets(
                 ContatoId = contatoDoTicket.Id,
                 Situacao = contatoDoTicket.Conhecido ? SituacoesDoTicket.Aberto : SituacoesDoTicket.Pendente,
                 EhGrupo = contatoDoGrupo is not null,
-                MensagensNaoLidas = semNovaNaoLida ? 0 : 1,
+                MensagensNaoLidas = NaoLidasIniciais(contagem),
                 ConexaoWhatsappId = conexaoId,
                 FilaId = filaPadrao,
                 EmpresaId = empresaId
@@ -88,8 +95,14 @@ public sealed class AberturaDeTickets(
         return await tickets.CarregarAsync(ticket.Id, null, cancellationToken);
     }
 
-    private static int NaoLidas(Ticket ticket, bool semNovaNaoLida, bool reiniciar = false) =>
-        semNovaNaoLida ? (reiniciar ? 0 : ticket.MensagensNaoLidas ?? 0) : (reiniciar ? 0 : ticket.MensagensNaoLidas ?? 0) + 1;
+    public static int NaoLidasIniciais(ContagemDeNaoLidas contagem) => contagem == ContagemDeNaoLidas.Somar ? 1 : 0;
+
+    public static int NaoLidas(Ticket ticket, ContagemDeNaoLidas contagem) => contagem switch
+    {
+        ContagemDeNaoLidas.Somar => (ticket.MensagensNaoLidas ?? 0) + 1,
+        ContagemDeNaoLidas.Zerar => 0,
+        _ => ticket.MensagensNaoLidas ?? 0
+    };
 
     private async Task AtribuirAutomaticamenteAsync(Ticket ticket, CancellationToken cancellationToken)
     {

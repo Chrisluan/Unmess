@@ -50,7 +50,8 @@ public sealed class RecebimentoDeMensagens(
         }
 
         var jaExiste = await db.Mensagens.AsNoTracking().AnyAsync(item => item.Id == mensagem.Id, cancellationToken);
-        var ticket = await abertura.ObterOuCriarAsync(contato, conexaoId, mensagem.FromMe || jaExiste, contatoDoGrupo, cancellationToken);
+        var contagem = mensagem.FromMe ? ContagemDeNaoLidas.Zerar : jaExiste ? ContagemDeNaoLidas.Manter : ContagemDeNaoLidas.Somar;
+        var ticket = await abertura.ObterOuCriarAsync(contato, conexaoId, contagem, contatoDoGrupo, cancellationToken);
         var tipo = TipoDaMensagem(mensagem.Kind);
 
         if (!mensagem.FromMe && ticket.MensagensNaoLidas == 1 && tipo != "vcard")
@@ -82,7 +83,9 @@ public sealed class RecebimentoDeMensagens(
         var rastreado = await db.Tickets.FirstAsync(item => item.Id == ticket.Id, cancellationToken);
         rastreado.UltimaMensagem = tipo == "location"
             ? (corpo.Contains("Localization", StringComparison.Ordinal) ? corpo : "Localization")
+            : dados.TipoDeMidia is "audio" or "ptt" ? EnvioPeloWhatsapp.RotuloDeAudio
             : string.IsNullOrEmpty(corpo) ? mensagem.Media?.Filename ?? string.Empty : corpo;
+        rastreado.UltimaMensagemNossa = mensagem.FromMe;
         rastreado.UltimaMensagemEm = dados.Momento;
         await registro.GravarAsync(dados, cancellationToken);
 

@@ -96,6 +96,7 @@ app.MapCrmEndpoints();
 app.MapFinanceiroEndpoints();
 app.MapEmpresaEndpoints();
 app.MapEquipeEndpoints();
+app.MapPainelEApiEndpoints();
 app.MapCadastroEndpoints();
 app.MapContatoEClienteEndpoints();
 app.MapAtendimentoEndpoints();

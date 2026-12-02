@@ -248,6 +248,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.CargoId).HasColumnName("roleId");
             entity.Property(item => item.ExcecoesDeEscopo).HasColumnName("scopeExceptions");
             entity.Property(item => item.ExcecoesDeAcesso).HasColumnName("accessExceptions");
+            entity.Property(item => item.Preferencias).HasColumnName("preferences");
             entity.HasOne(item => item.Cargo).WithMany().HasForeignKey(item => item.CargoId).OnDelete(DeleteBehavior.SetNull);
             entity.Property(item => item.Online).HasColumnName("online");
             entity.Property(item => item.MaximoDeTicketsSimultaneos).HasColumnName("maxSimultaneousTickets");
@@ -266,6 +267,7 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             Table(entity, "Tickets", precision: 6);
             entity.Property(item => item.Situacao).HasColumnName("status");
             entity.Property(item => item.UltimaMensagem).HasColumnName("lastMessage");
+            entity.Property(item => item.UltimaMensagemNossa).HasColumnName("lastMessageFromMe");
             entity.Property(item => item.ContatoId).HasColumnName("contactId");
             entity.Property(item => item.UsuarioId).HasColumnName("userId");
             entity.Property(item => item.ConexaoWhatsappId).HasColumnName("whatsappId");

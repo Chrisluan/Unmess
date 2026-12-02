@@ -45,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<EmpresaService>();
         services.AddScoped<FaturamentoService>();
         services.AddScoped<Equipe.ChatDaEquipeService>();
+        services.AddScoped<Usuarios.PreferenciasService>();
+        services.AddScoped<Dashboard.DashboardService>();
+        services.AddScoped<ApiExterna.EnvioPelaApiService>();
         services.AddSingleton<Equipe.RadioDaEquipe>();
         services.AddScoped<PainelDaPlataformaService>();
         services.AddScoped<LeitorDeConfiguracoes>();

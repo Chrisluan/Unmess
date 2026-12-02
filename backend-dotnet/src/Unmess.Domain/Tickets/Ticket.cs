@@ -11,6 +11,7 @@ public sealed class Ticket : Entidade
 {
     public string Situacao { get; set; } = "pending";
     public string? UltimaMensagem { get; set; }
+    public bool? UltimaMensagemNossa { get; set; }
     public int? ContatoId { get; set; }
     public Contato? Contato { get; set; }
     public int? UsuarioId { get; set; }

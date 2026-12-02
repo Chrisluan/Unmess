@@ -41,8 +41,9 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | messages | 6 rotas (envio, mídia, edição, exclusão, notas internas, encaminhar) | ✅ |
 | whatsapp / sessions | CRUD de conexões + iniciar/reiniciar/remover sessão via gateway | ✅ |
 | chat da equipe | `/team-chat`: `channels` (listar, criar, editar, arquivar), `people`, `direct/:userId`, mensagens (listar, enviar, editar, apagar) e `read` | ✅ (canal Geral criado na primeira visita, conversa a dois única por dupla e visível só aos dois, leitura e não lidas por pessoa; 11 rotas) |
-| api externa | `POST /api/messages/send` | ⏳ |
-| dashboard | `GET /dashboard/metrics` | ⏳ |
+| api externa | `POST /api/messages/send` | ✅ (token `userApiToken` da empresa; diferenças de propósito: número ausente dá 400 em vez de 500, formulário sem arquivo envia o texto em vez de nada, conexão, citação e tipo de arquivo são conferidos antes de criar contato e ticket, citação só de mensagem da própria empresa) |
+| dashboard | `GET /dashboard/metrics` | ✅ (mesmas métricas e mesma leitura de datas do Node; data inválida dá 400 em vez de 500) |
+| preferências | `GET/PUT /preferences` | ✅ (só as próprias, só chaves conhecidas, sem exigir empresa; lista enviada como texto é recusada) |
 | crm: quadros e etapas | `/boards` e `/pipeline-stages` (10 rotas) | ✅ (quadros padrão, funil único, destinos de etapa e as regras de consistência) |
 | crm: negócios | `/deals` (lista, `buscar`, `indicadores`, `summary`, detalhe, criar, editar, mover, vincular ticket, excluir), `/tickets/:id/deals`, `motivos-de-perda`, `tipos-de-tarefa`, `condicoes-de-pagamento` | ✅ (escopo de quadro e responsável em toda rota com `:dealId`, sigilo de valores e custos, numeração de orçamento e pedido na mesma tabela `Sequences`, avanço entre quadros e geração de pedido) |
 | crm: itens, atividades e anexos | `GET/PUT /deals/:id/items`, `POST /deals/:id/activities`, `PUT/DELETE /deal-activities/:id`, anexos (listar, enviar, mídias da conversa, importar da conversa, capa, apagar) | ✅ (precificação pelo catálogo com `crm:overridePrice`, acabamentos, itens do pedido no card de produção com `crm:editOrder` e trava pelo valor já recebido) |

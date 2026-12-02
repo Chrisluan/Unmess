@@ -30,6 +30,7 @@ public sealed partial class EnvioPeloWhatsapp(
     ILogger<EnvioPeloWhatsapp> logger)
 {
     public const string ErroSemConexao = "ERR_TICKET_NO_WHATSAPP";
+    public const string RotuloDeAudio = "🎤 Áudio";
     public const string ErroAoEnviar = "ERR_SENDING_WAPP_MSG";
 
     [GeneratedRegex(@"^.*\.(jpe?g|png|gif)?$", RegexOptions.IgnoreCase)]
@@ -42,6 +43,9 @@ public sealed partial class EnvioPeloWhatsapp(
         var digitos = DigitosDoLid(lid);
         return string.IsNullOrEmpty(numero) || (digitos.Length > 0 && numero == digitos);
     }
+
+    public static string Previa(MidiaParaEnvio midia, string? corpo, string nomeOriginal) =>
+        midia.TipoDaMensagem == "audio" ? RotuloDeAudio : string.IsNullOrEmpty(corpo) ? nomeOriginal : corpo;
 
     public static string ChatId(Ticket ticket)
     {
@@ -158,6 +162,7 @@ public sealed partial class EnvioPeloWhatsapp(
         if (rastreado is not null)
         {
             rastreado.UltimaMensagem = ultimaMensagem;
+            rastreado.UltimaMensagemNossa = true;
         }
 
         return await registro.GravarAsync(new Mensagem
