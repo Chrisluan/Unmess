@@ -44,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<Consistencia.MotorDeConsistencia>();
         services.AddScoped<EmpresaService>();
         services.AddScoped<FaturamentoService>();
+        services.AddScoped<Equipe.ChatDaEquipeService>();
+        services.AddSingleton<Equipe.RadioDaEquipe>();
         services.AddScoped<PainelDaPlataformaService>();
         services.AddScoped<LeitorDeConfiguracoes>();
         services.AddScoped<ConfiguracaoService>();

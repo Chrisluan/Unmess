@@ -15,6 +15,7 @@ using Unmess.Domain.RespostasRapidas;
 using Unmess.Domain.Conexoes;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
+using Unmess.Domain.Equipe;
 using Unmess.Domain.Filas;
 using Unmess.Domain.Financeiro;
 using Unmess.Domain.Layouts;
@@ -33,6 +34,9 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
 
     public DbSet<Empresa> Empresas => Set<Empresa>();
     public DbSet<FaturaDaEmpresa> FaturasDeEmpresas => Set<FaturaDaEmpresa>();
+    public DbSet<CanalDaEquipe> CanaisDaEquipe => Set<CanalDaEquipe>();
+    public DbSet<MembroDoCanal> MembrosDosCanais => Set<MembroDoCanal>();
+    public DbSet<MensagemDaEquipe> MensagensDaEquipe => Set<MensagemDaEquipe>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<GrupoDePermissao> GruposDePermissao => Set<GrupoDePermissao>();
     public DbSet<Cargo> Cargos => Set<Cargo>();
@@ -139,6 +143,40 @@ public sealed class UnmessDbContext(DbContextOptions<UnmessDbContext> options, D
             entity.Property(item => item.UltimoErro).HasColumnName("lastError");
             entity.Property(item => item.Observacoes).HasColumnName("notes");
             entity.HasOne(item => item.Empresa).WithMany().HasForeignKey(item => item.EmpresaId);
+        });
+
+        modelBuilder.Entity<CanalDaEquipe>(entity =>
+        {
+            Table(entity, "TeamChannels");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.Tipo).HasColumnName("kind");
+            entity.Property(item => item.Nome).HasColumnName("name");
+            entity.Property(item => item.Topico).HasColumnName("topic");
+            entity.Property(item => item.ChaveDaConversa).HasColumnName("directKey");
+            entity.Property(item => item.Posicao).HasColumnName("position");
+            entity.Property(item => item.Arquivado).HasColumnName("archived");
+            entity.Property(item => item.CriadoPorId).HasColumnName("createdById");
+        });
+
+        modelBuilder.Entity<MembroDoCanal>(entity =>
+        {
+            Table(entity, "TeamChannelMembers");
+            entity.Property(item => item.CanalId).HasColumnName("channelId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.UltimaMensagemLida).HasColumnName("lastReadMessageId");
+        });
+
+        modelBuilder.Entity<MensagemDaEquipe>(entity =>
+        {
+            Table(entity, "TeamMessages");
+            entity.Property(item => item.EmpresaId).HasColumnName("companyId");
+            entity.Property(item => item.CanalId).HasColumnName("channelId");
+            entity.Property(item => item.UsuarioId).HasColumnName("userId");
+            entity.Property(item => item.Texto).HasColumnName("body");
+            entity.Property(item => item.EditadaEm).HasColumnName("editedAt");
+            entity.Property(item => item.ApagadaEm).HasColumnName("deletedAt");
+            entity.HasOne(item => item.Canal).WithMany().HasForeignKey(item => item.CanalId);
+            entity.HasOne(item => item.Usuario).WithMany().HasForeignKey(item => item.UsuarioId);
         });
 
         modelBuilder.Entity<GrupoDePermissao>(entity =>

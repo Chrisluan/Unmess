@@ -21,6 +21,7 @@ public static class RealtimeRooms
     public static string Status(int companyId, string status) => $"company-{companyId}-status-{status}";
     public static string Ticket(int companyId, string ticketId) => $"company-{companyId}-ticket-{ticketId}";
     public static string Ticket(int companyId, int ticketId) => Ticket(companyId, ticketId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public static string User(int companyId, int userId) => $"company-{companyId}-user-{userId}";
     public static string ComValores(int companyId) => $"company-{companyId}-com-valores";
     public static string SemValores(int companyId) => $"company-{companyId}-sem-valores";
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Unmess.Application.Common;
+using Unmess.Application.Equipe;
 using Unmess.Application.Usuarios;
 using Unmess.Infrastructure.Database;
 
@@ -13,6 +14,7 @@ public sealed class RealtimeHub(
     IUsuarioAtual usuarioAtual,
     PresenceTracker presence,
     RoomMembership membership,
+    RadioDaEquipe radio,
     IServiceScopeFactory scopeFactory,
     ILogger<RealtimeHub> logger) : Hub
 {
@@ -24,6 +26,7 @@ public sealed class RealtimeHub(
         if (usuario?.EmpresaId is { } empresaId)
         {
             await JoinAsync(RealtimeRooms.Company(empresaId));
+            await JoinAsync(RealtimeRooms.User(empresaId, usuario.Id));
             await JoinAsync(await PodeVerValoresAsync(usuario.Id) ? RealtimeRooms.ComValores(empresaId) : RealtimeRooms.SemValores(empresaId));
             if (presence.Connect(usuario.Id, Context.ConnectionId))
             {
@@ -37,6 +40,7 @@ public sealed class RealtimeHub(
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        radio.Sair(Context.ConnectionId);
         membership.Disconnect(Context.ConnectionId);
         var usuario = usuarioAtual.Obter();
         if (usuario?.EmpresaId is { } empresaId && presence.Disconnect(usuario.Id, Context.ConnectionId))
@@ -66,6 +70,56 @@ public sealed class RealtimeHub(
 
     public Task JoinTickets(string status) =>
         usuarioAtual.Obter()?.EmpresaId is { } empresaId ? JoinAsync(RealtimeRooms.Status(empresaId, status)) : Task.CompletedTask;
+
+    [HubMethodName("radio:join")]
+    public async Task<object> RadioEntrar(int canalId)
+    {
+        var invalido = new { ok = false, erro = "canal-invalido" };
+        if (canalId <= 0 || usuarioAtual.Obter() is not { EmpresaId: { } empresaId } usuario) return invalido;
+
+        Unmess.Domain.Equipe.CanalDaEquipe canal;
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            canal = await scope.ServiceProvider.GetRequiredService<ChatDaEquipeService>().CanalAcessivelAsync(canalId, empresaId, usuario.Id, Context.ConnectionAborted);
+        }
+        catch (AppException)
+        {
+            return invalido;
+        }
+
+        var participantes = canal.Tipo == "direct" ? ChatDaEquipeService.Participantes(canal) : null;
+        var nome = string.IsNullOrEmpty(usuario.Nome) ? $"#{usuario.Id}" : usuario.Nome;
+        var sala = radio.Entrar(Context.ConnectionId, new PessoaDoRadio(usuario.Id, empresaId, nome), canalId, participantes);
+        if (Context.ConnectionAborted.IsCancellationRequested) radio.Sair(Context.ConnectionId);
+        return new { ok = true, sala };
+    }
+
+    [HubMethodName("radio:leave")]
+    public object RadioSair()
+    {
+        radio.Sair(Context.ConnectionId);
+        return new { ok = true };
+    }
+
+    [HubMethodName("radio:ptt:start")]
+    public RespostaDoAperto RadioFalar() => radio.Falar(Context.ConnectionId);
+
+    [HubMethodName("radio:ptt:stop")]
+    public void RadioSoltar() => radio.Soltar(Context.ConnectionId);
+
+    [HubMethodName("radio:audio")]
+    public void RadioAudio(byte[]? pacote) => radio.Audio(Context.ConnectionId, pacote);
+
+    [HubMethodName("radio:state")]
+    public void RadioEstado(EstadoDoOuvinte? estado) => radio.Estado(Context.ConnectionId, estado?.Mudo ?? false, estado?.Surdo ?? false);
+
+    [HubMethodName("radio:rosters")]
+    public object RadioSalas() => new
+    {
+        ok = true,
+        salas = usuarioAtual.Obter() is { EmpresaId: { } empresaId } usuario ? radio.Visiveis(empresaId, usuario.Id) : []
+    };
 
     private Task JoinAsync(string room)
     {

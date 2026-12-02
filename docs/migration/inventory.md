@@ -40,6 +40,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | tickets | 7 rotas + regras de abas | ✅ (acesso por conexão e fila, lista restrita às filas sem `tickets:viewAll`, transferir exige `tickets:transfer`, recado vira nota interna, `destinos-de-transferencia`) |
 | messages | 6 rotas (envio, mídia, edição, exclusão, notas internas, encaminhar) | ✅ |
 | whatsapp / sessions | CRUD de conexões + iniciar/reiniciar/remover sessão via gateway | ✅ |
+| chat da equipe | `/team-chat`: `channels` (listar, criar, editar, arquivar), `people`, `direct/:userId`, mensagens (listar, enviar, editar, apagar) e `read` | ✅ (canal Geral criado na primeira visita, conversa a dois única por dupla e visível só aos dois, leitura e não lidas por pessoa; 11 rotas) |
 | api externa | `POST /api/messages/send` | ⏳ |
 | dashboard | `GET /dashboard/metrics` | ⏳ |
 | crm: quadros e etapas | `/boards` e `/pipeline-stages` (10 rotas) | ✅ (quadros padrão, funil único, destinos de etapa e as regras de consistência) |
@@ -59,6 +60,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | Eventos do gateway → contatos, tickets e mensagens | ✅ (fila por opção, saudação, fora do horário, vCard, grupos, LID com fusão de tickets, mensagens, clientes e negócios; envio religa ticket sem conexão) |
 | Job de bloqueio por inadimplência | ✅ (30 s depois de subir e a cada hora: suspende quem tem `blockWhenOverdue` e fatura vencida além da tolerância, reativa só quem o próprio job bloqueou, marca faturas vencidas) |
 | Job de fechar tickets inativos | ✅ (a cada 5 min, com o motivo padrão; suspenso se o motivo é obrigatório e não há padrão) |
+| Rádio da equipe (apertar para falar) | ✅ (métodos `radio:*` no hub, uma voz por canal, corte em 60 s, conversa a dois fechada aos dois; estado em memória, uma instância só, como no Node; no protocolo JSON o áudio vai em base64, o adaptador do frontend deve usar MessagePack) |
 | Adaptador SignalR no frontend (`frontend/src/services/socket-io.js`) | ⏳ |
 | Troca do frontend para o .NET e remoção da pasta `backend/` | ⏳ |
 

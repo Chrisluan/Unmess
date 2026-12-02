@@ -12,6 +12,7 @@ using Unmess.Domain.Etiquetas;
 using Unmess.Domain.RespostasRapidas;
 using Unmess.Domain.Crm;
 using Unmess.Domain.Empresas;
+using Unmess.Domain.Equipe;
 using Unmess.Domain.Filas;
 using Unmess.Domain.Financeiro;
 using Unmess.Domain.Layouts;
@@ -26,6 +27,9 @@ public interface IUnmessDbContext
 {
     DbSet<Empresa> Empresas { get; }
     DbSet<FaturaDaEmpresa> FaturasDeEmpresas { get; }
+    DbSet<CanalDaEquipe> CanaisDaEquipe { get; }
+    DbSet<MembroDoCanal> MembrosDosCanais { get; }
+    DbSet<MensagemDaEquipe> MensagensDaEquipe { get; }
     DbSet<Usuario> Usuarios { get; }
     DbSet<GrupoDePermissao> GruposDePermissao { get; }
     DbSet<Cargo> Cargos { get; }
