@@ -28,6 +28,10 @@ public static class DependencyInjection
         services.Configure<UploadOptions>(configuration.GetSection(UploadOptions.SectionName));
         services.Configure<OpcoesDosCanais>(configuration.GetSection(OpcoesDosCanais.SectionName));
 
+        services.PostConfigure<DatabaseOptions>(options => VariaveisDeAmbiente.Completar(options, configuration));
+        services.PostConfigure<UploadOptions>(options => VariaveisDeAmbiente.Completar(options, configuration));
+        services.PostConfigure<WhatsappGatewayOptions>(options => VariaveisDeAmbiente.Completar(options, configuration));
+
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .PostConfigure(options =>
@@ -59,6 +63,7 @@ public static class DependencyInjection
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.Configure<MediaOptions>(configuration.GetSection(MediaOptions.SectionName));
+        services.PostConfigure<MediaOptions>(options => VariaveisDeAmbiente.Completar(options, configuration));
         services.AddSingleton<IConversorDeFigurinha, FfmpegConversorDeFigurinha>();
         services.AddSingleton<Unmess.Application.Mensagens.IConversorDeAudio, FfmpegConversorDeAudio>();
 

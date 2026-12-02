@@ -27,6 +27,10 @@ Em `backend/.env`, além das que o Node já usa:
 
 O gateway usa as variáveis de `docs/deploy.md`, com `GATEWAY_CORE_WEBHOOK_URL` apontando para `http://127.0.0.1:8080/internal/whatsapp-gateway/events` (`https` se o backend subir com certificado).
 
+### Pelo Brusco
+
+App com raiz em `backend-dotnet`, projeto `Unmess.Api` e health check em `/health/ready` (com a rota `/`, o deploy passa mesmo sem banco). O Brusco já passa `ASPNETCORE_URLS` e `DATA_DIR` (uploads em `DATA_DIR/public`). Em Variáveis, preencher `JWT_SECRET`, `JWT_REFRESH_SECRET` (32 caracteres ou mais; sem eles o processo encerra ao iniciar), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (se o banco não for criado pelo Brusco), `GATEWAY_URL`, `GATEWAY_API_TOKEN`, `GATEWAY_WEBHOOK_SECRET`, `PUBLIC_ORIGINS` e `FFMPEG_PATH`.
+
 ## Passos
 
 1. Backup do banco, de `backend/public` e do `.env`. Anotar o commit em produção e guardar o `frontend/build` atual.
