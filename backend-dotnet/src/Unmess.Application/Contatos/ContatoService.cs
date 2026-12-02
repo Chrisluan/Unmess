@@ -239,6 +239,7 @@ public sealed class ContatoService(
 
     private async Task<Contato> GravarNovoAsync(string nome, string numero, string email, string? foto, IEnumerable<CampoExtra> campos, int empresaId, CancellationToken cancellationToken)
     {
+        numero = string.Concat(numero.Where(char.IsAsciiDigit));
         if (await db.Contatos.AnyAsync(contato => contato.Numero == numero && contato.EmpresaId == empresaId, cancellationToken))
         {
             throw new AppException(ErroDuplicado);

@@ -14,7 +14,7 @@
   "author": "",
   "type": "commonjs",
   "scripts": {
-    "project": "concurrently \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\""
+    "project": "powershell -NoProfile -File scripts/dev.ps1 dev"
   },
   "devDependencies": {
     "concurrently": "^10.0.4"

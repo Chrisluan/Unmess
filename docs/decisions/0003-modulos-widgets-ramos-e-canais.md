@@ -37,7 +37,7 @@ Cada conexão expõe `capabilities`. No canal oficial a janela de 24 horas é re
 
 ## Convivência com o backend Node até a virada
 
-Enquanto o frontend ainda fala com o Node, as rotas acima são desviadas para o .NET pelo interceptor de `frontend/src/services/api.js` quando `VITE_PLATFORM_URL` aponta para o .NET (ex.: `http://localhost:5240`). Nesse modo o socket do frontend também abre uma conexão SignalR com o .NET e junta os eventos dos dois lados. Sem a variável, tudo vai para `VITE_BACKEND_URL`, que é o comportamento depois da virada.
+O frontend fala só com o .NET, em `VITE_BACKEND_URL`; o desvio por `VITE_PLATFORM_URL`, usado enquanto o Node atendia o resto, foi removido na fase 9.
 
 O Node ignora conexões com `channelType` diferente de `unmess`. O .NET só retoma sessões dos canais listados em `WhatsappGateway__Channels` (padrão `unmess,cloud`). Rodando os dois backends juntos, use `WhatsappGateway__Channels=cloud` para que o .NET não abra uma segunda sessão Baileys do mesmo número.
 

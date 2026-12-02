@@ -1,6 +1,6 @@
 # Inventário da migração do backend Node para .NET
 
-Decisão: reescrever todo o backend em .NET antes de ligar o frontend nele (ver `docs/decisions/0002-reescrita-completa-em-dotnet.md`). Até lá, o frontend continua falando com o backend Node.
+Decisão: reescrever todo o backend em .NET antes de ligar o frontend nele (ver `docs/decisions/0002-reescrita-completa-em-dotnet.md`). Nesta branch o frontend já fala só com o .NET; a troca em produção segue `docs/migration/virada.md`.
 
 Legenda: ✅ migrado e testado · ⏳ pendente
 
@@ -15,7 +15,7 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | CORS (rede local, Tailscale, `PUBLIC_ORIGINS`) | ✅ | |
 | Limite de requisições (600/min) e de tentativas de login (10 falhas/15 min) | ✅ | |
 | Arquivos em `/public` e upload com lista de tipos permitidos | ✅ | |
-| Tempo real | ✅ base | SignalR em `/socket` com as mesmas salas (inclusive com/sem valores do CRM) e presença; falta o adaptador no frontend |
+| Tempo real | ✅ base | SignalR em `/socket` com as mesmas salas (inclusive com/sem valores do CRM) e presença |
 
 ## Rotas
 
@@ -61,13 +61,15 @@ Legenda: ✅ migrado e testado · ⏳ pendente
 | Eventos do gateway → contatos, tickets e mensagens | ✅ (fila por opção, saudação, fora do horário, vCard, grupos, LID com fusão de tickets, mensagens, clientes e negócios; envio religa ticket sem conexão) |
 | Job de bloqueio por inadimplência | ✅ (30 s depois de subir e a cada hora: suspende quem tem `blockWhenOverdue` e fatura vencida além da tolerância, reativa só quem o próprio job bloqueou, marca faturas vencidas) |
 | Job de fechar tickets inativos | ✅ (a cada 5 min, com o motivo padrão; suspenso se o motivo é obrigatório e não há padrão) |
-| Rádio da equipe (apertar para falar) | ✅ (métodos `radio:*` no hub, uma voz por canal, corte em 60 s, conversa a dois fechada aos dois; estado em memória, uma instância só, como no Node; no protocolo JSON o áudio vai em base64, o adaptador do frontend deve usar MessagePack) |
-| Adaptador SignalR no frontend (`frontend/src/services/socket-io.js`) | ⏳ |
-| Troca do frontend para o .NET e remoção da pasta `backend/` | ⏳ |
+| Rádio da equipe (apertar para falar) | ✅ (métodos `radio:*` no hub, uma voz por canal, corte em 60 s, conversa a dois fechada aos dois; estado em memória, uma instância só, como no Node; o áudio vai em base64) |
+| Adaptador SignalR no frontend (`frontend/src/services/socket-io.js`) | ✅ (mesma interface do socket.io, reconexão sem limite com token renovado, áudio do rádio em base64) |
+| Presença zerada ao subir | ✅ |
+| Ambiente de dev só com .NET, gateway e frontend | ✅ |
+| Troca em produção e remoção da pasta `backend/` | ⏳ (`docs/migration/virada.md`) |
 
 ## Como verificar
 
-Com o MySQL de dev de pé e o backend .NET rodando em `http://localhost:5240`:
+Com o MySQL de dev de pé e o backend .NET rodando em `http://localhost:8080`:
 
 ```powershell
 .\backend-dotnet\tests\smoke\run-all.ps1

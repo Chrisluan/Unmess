@@ -126,7 +126,7 @@ function Set-ProcessEnv($Config) {
     $env:GATEWAY_WEBHOOK_SECRET = $Config["GATEWAY_WEBHOOK_SECRET"]
     $env:GATEWAY_ENCRYPTION_KEY = $Config["GATEWAY_ENCRYPTION_KEY"]
     $env:GATEWAY_SEND_INTERVAL_MS = $Config["GATEWAY_SEND_INTERVAL_MS"]
-    $env:GATEWAY_CORE_WEBHOOK_URL = "http://localhost:$($Config["DOTNET_API_PORT"])/internal/whatsapp-gateway/events"
+    $env:GATEWAY_CORE_WEBHOOK_URL = "http://localhost:$($Config["BACKEND_PORT"])/internal/whatsapp-gateway/events"
     $env:GATEWAY_DATA_DIR = Join-Path $Root "whatsapp-gateway\data"
     $env:GATEWAY_MEDIA_DIR = Join-Path $Root "backend\public"
     Remove-Item Env:PORT -ErrorAction SilentlyContinue
@@ -201,11 +201,10 @@ function Invoke-Dev {
     Assert-Development $config
     Write-AppEnvFiles $config
     Set-ProcessEnv $config
-    Write-Step "Backend Node :$($config["BACKEND_PORT"]) | .NET :$($config["DOTNET_API_PORT"]) | Gateway :$($config["GATEWAY_PORT"]) ($($config["GATEWAY_MODE"])) | Frontend :$($config["FRONTEND_PORT"])"
+    Write-Step "Backend :$($config["BACKEND_PORT"]) | Gateway :$($config["GATEWAY_PORT"]) ($($config["GATEWAY_MODE"])) | Frontend :$($config["FRONTEND_PORT"])"
     Invoke-In "." {
-        npx concurrently --kill-others-on-fail --names "node,dotnet,gateway,front" --prefix-colors "green,magenta,yellow,cyan" `
-            "npm run dev --prefix backend" `
-            "dotnet watch --non-interactive --project backend-dotnet/src/Unmess.Api run --urls http://localhost:$($config["DOTNET_API_PORT"])" `
+        npx concurrently --kill-others-on-fail --names "dotnet,gateway,front" --prefix-colors "magenta,yellow,cyan" `
+            "dotnet watch --non-interactive --project backend-dotnet/src/Unmess.Api run --urls http://localhost:$($config["BACKEND_PORT"])" `
             "npm run dev --prefix whatsapp-gateway" `
             "npm run dev --prefix frontend -- --port $($config["FRONTEND_PORT"]) --strictPort"
     }
@@ -230,8 +229,7 @@ function Invoke-Status {
     $config = Get-Config
     if (Test-Tool "docker") { Invoke-Compose @("ps") } else { Write-Warn "Docker nao encontrado." }
     $checks = @(
-        @{ Name = "Backend Node"; Url = "http://localhost:$($config["BACKEND_PORT"])/"; AnyResponse = $true },
-        @{ Name = "Backend .NET"; Url = "http://localhost:$($config["DOTNET_API_PORT"])/health/live" },
+        @{ Name = "Backend .NET"; Url = "http://localhost:$($config["BACKEND_PORT"])/health/live" },
         @{ Name = "Gateway"; Url = "http://localhost:$($config["GATEWAY_PORT"])/health/ready" },
         @{ Name = "Frontend"; Url = "http://localhost:$($config["FRONTEND_PORT"])/" }
     )
@@ -277,7 +275,7 @@ Uso: .\scripts\dev.ps1 <comando>
   up       sobe MySQL e Redis (deploy/compose.dev.yaml)
   migrate  roda as migrations do backend Node no banco de dev
   seed     cria os dados iniciais (super@whaticket.com / super123)
-  dev      roda backend Node, backend .NET, gateway e frontend com hot reload
+  dev      roda backend .NET, gateway e frontend com hot reload
   test     roda os mesmos testes do CI
   status   mostra o que esta de pe
   down     para os containers (mantem os dados)

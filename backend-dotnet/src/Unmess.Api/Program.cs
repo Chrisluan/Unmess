@@ -34,6 +34,7 @@ builder.Services.ConfigureHttpJsonOptions(options => JsonSetup.Configure(options
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginAttemptLimiter>();
 builder.Services.AddSingleton<PresenceTracker>();
+builder.Services.AddHostedService<PresencaNoBoot>();
 builder.Services.AddSingleton<RoomMembership>();
 builder.Services.AddSingleton<Unmess.Application.Equipe.ITransporteDoRadio, TransporteDoRadio>();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();

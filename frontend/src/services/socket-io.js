@@ -1,7 +1,6 @@
-import openSocket from "socket.io-client";
-import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
-import { getBackendUrl, getPlatformUrl, platformIsSeparate } from "../config";
-import api from "./api";
+import { HttpTransportType, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+import { getBackendUrl } from "../config";
+import { lerToken, renovarSessao, tokenVencido } from "./sessao";
 
 const METODOS_DO_HUB = {
   joinChatBox: "JoinChatBox",
@@ -10,147 +9,158 @@ const METODOS_DO_HUB = {
   joinTickets: "JoinTickets",
 };
 
-const EVENTOS_SO_DO_SOCKET = new Set(["connect", "disconnect", "connect_error"]);
+const EVENTOS_DA_CONEXAO = new Set(["connect", "disconnect"]);
+const SO_CONECTADO = new Set(["radio:audio", "radio:ptt:start", "radio:ptt:stop"]);
+const ESPERA_MAXIMA = 15000;
+const ESPERA_SEM_TOKEN = 2000;
 
-const lerToken = () => {
-  try {
-    return JSON.parse(localStorage.getItem("token"));
-  } catch {
-    return null;
-  }
+export const paraBase64 = (pacote) => {
+  let texto = "";
+  new Uint8Array(pacote).forEach((byte) => {
+    texto += String.fromCharCode(byte);
+  });
+  return btoa(texto);
 };
 
-/**
- * Conecta ao servidor em tempo real.
- *
- * O token de acesso vale 15 minutos, e o servidor só o confere no momento de
- * conectar. A conexão guardava o token da primeira vez: quando a rede oscilava
- * ou o servidor reiniciava, ela reconectava com um token já vencido, o
- * servidor a recusava e a tela ficava sem tempo real — mensagem enviada ou
- * recebida só aparecia depois de recarregar a página.
- *
- * Por isso, a cada reconexão o token é relido do armazenamento. E quando o
- * próprio servidor derruba a conexão (é o que ele faz com token vencido), o
- * cliente renova o token e tenta de novo, porque o socket.io não reconecta
- * sozinho nesse caso.
- */
-function conectarAoHub() {
+export const deBase64 = (texto) => Uint8Array.from(atob(texto), (letra) => letra.charCodeAt(0));
+
+const ENTRADA = {
+  "radio:audio": (dados) => ({ ...dados, d: deBase64(dados.d) }),
+};
+
+const SAIDA = {
+  joinChatBox: (ticketId) => [String(ticketId)],
+  leaveChatBox: (ticketId) => [String(ticketId)],
+  "radio:audio": (pacote) => [paraBase64(pacote)],
+  "radio:join": (canalId) => [Number(canalId)],
+};
+
+const tokenParaConectar = async () => {
+  const token = lerToken();
+  if (token && tokenVencido(token)) {
+    await renovarSessao();
+    return lerToken();
+  }
+  return token;
+};
+
+function connectToSocket() {
   const conexao = new HubConnectionBuilder()
-    .withUrl(`${getPlatformUrl()}/socket`, { accessTokenFactory: () => lerToken() || "" })
-    .withAutomaticReconnect()
+    .withUrl(`${getBackendUrl()}/socket`, {
+      accessTokenFactory: () => lerToken() || "",
+      transport: HttpTransportType.WebSockets,
+      skipNegotiation: true,
+    })
     .configureLogging(LogLevel.None)
     .build();
 
-  const salas = [];
+  const daConexao = { connect: new Set(), disconnect: new Set() };
+  const traduzidos = new Map();
+  const pendentes = [];
   let pronta = false;
   let encerrada = false;
+  let tentativas = 0;
+  let temporizador = null;
 
-  const invocar = (metodo, args) => conexao.invoke(metodo, ...args).catch(() => undefined);
+  const avisar = (evento, dados) => [...daConexao[evento]].forEach((funcao) => funcao(dados));
 
-  conexao.onreconnected(() => salas.forEach(([metodo, args]) => invocar(metodo, args)));
+  const enviar = (evento, args, resposta) => {
+    const metodo = METODOS_DO_HUB[evento] || evento;
+    const valores = SAIDA[evento] ? SAIDA[evento](...args) : args;
+    if (!resposta) {
+      conexao.send(metodo, ...valores).catch(() => undefined);
+      return;
+    }
+    conexao.invoke(metodo, ...valores).then(resposta, () => resposta(undefined));
+  };
 
-  conexao
-    .start()
-    .then(() => {
-      if (encerrada) {
-        conexao.stop();
+  const agendar = (semToken = false) => {
+    if (encerrada) return;
+    if (semToken) {
+      temporizador = setTimeout(conectar, ESPERA_SEM_TOKEN);
+      return;
+    }
+    const espera = Math.min(1000 * 2 ** tentativas, ESPERA_MAXIMA);
+    tentativas += 1;
+    temporizador = setTimeout(conectar, espera);
+  };
+
+  async function conectar() {
+    if (encerrada) return;
+    try {
+      const token = await tokenParaConectar();
+      if (encerrada) return;
+      if (!token) {
+        agendar(true);
         return;
       }
-      pronta = true;
-      salas.forEach(([metodo, args]) => invocar(metodo, args));
-    })
-    .catch(() => undefined);
-
-  return {
-    on: (evento, funcao) => conexao.on(evento, funcao),
-    off: (evento, funcao) => (funcao ? conexao.off(evento, funcao) : conexao.off(evento)),
-    emit: (evento, ...args) => {
-      const metodo = METODOS_DO_HUB[evento];
-      if (!metodo) return;
-      if (metodo === "LeaveChatBox") {
-        const indice = salas.findIndex(([m, a]) => m === "JoinChatBox" && a[0] === args[0]);
-        if (indice >= 0) salas.splice(indice, 1);
-      } else {
-        salas.push([metodo, args]);
-      }
-      if (pronta) invocar(metodo, args);
-    },
-    disconnect: () => {
-      encerrada = true;
-      if (pronta) conexao.stop();
-    },
-  };
-}
-
-function combinar(socket, hub) {
-  const combinado = {
-    io: socket.io,
-    get connected() {
-      return socket.connected;
-    },
-    on(evento, funcao) {
-      socket.on(evento, funcao);
-      if (!EVENTOS_SO_DO_SOCKET.has(evento)) hub.on(evento, funcao);
-      return combinado;
-    },
-    off(evento, funcao) {
-      socket.off(evento, funcao);
-      if (!EVENTOS_SO_DO_SOCKET.has(evento)) hub.off(evento, funcao);
-      return combinado;
-    },
-    emit(evento, ...args) {
-      socket.emit(evento, ...args);
-      hub.emit(evento, ...args);
-      return combinado;
-    },
-    connect() {
-      socket.connect();
-      return combinado;
-    },
-    disconnect() {
-      socket.disconnect();
-      hub.disconnect();
-      return combinado;
-    },
-  };
-  return combinado;
-}
-
-function connectToSocket() {
-  const socket = conectarSocketIo();
-  return platformIsSeparate() ? combinar(socket, conectarAoHub()) : socket;
-}
-
-function conectarSocketIo() {
-  const socket = openSocket(getBackendUrl(), {
-    transports: ["websocket", "polling", "flashsocket"],
-    query: {
-      token: lerToken(),
-    },
-  });
-
-  socket.io.on("reconnect_attempt", () => {
-    socket.io.opts.query = { token: lerToken() };
-  });
-
-  socket.on("disconnect", async (motivo) => {
-    if (motivo !== "io server disconnect") return;
-
-    try {
-      const { data } = await api.post("/auth/refresh_token");
-      if (data?.token) {
-        localStorage.setItem("token", JSON.stringify(data.token));
-      }
+      await conexao.start();
     } catch {
-      // Sem renovar não há o que tentar: o interceptor da API cuida de
-      // mandar a pessoa para o login se a sessão acabou.
+      agendar();
       return;
     }
 
-    socket.io.opts.query = { token: lerToken() };
-    socket.connect();
+    if (encerrada) {
+      conexao.stop();
+      return;
+    }
+    tentativas = 0;
+    pronta = true;
+    avisar("connect");
+    pendentes.splice(0).forEach((item) => enviar(...item));
+  }
+
+  conexao.onclose(() => {
+    if (!pronta) return;
+    pronta = false;
+    avisar("disconnect", encerrada ? "io client disconnect" : "transport close");
+    agendar();
   });
 
+  const socket = {
+    get connected() {
+      return pronta;
+    },
+    on(evento, funcao) {
+      if (EVENTOS_DA_CONEXAO.has(evento)) {
+        daConexao[evento].add(funcao);
+        return socket;
+      }
+      const traduzir = ENTRADA[evento];
+      const ouvinte = traduzir ? (dados) => funcao(traduzir(dados)) : funcao;
+      if (traduzir) traduzidos.set(funcao, ouvinte);
+      conexao.on(evento, ouvinte);
+      return socket;
+    },
+    off(evento, funcao) {
+      if (EVENTOS_DA_CONEXAO.has(evento)) {
+        if (funcao) daConexao[evento].delete(funcao);
+        else daConexao[evento].clear();
+      } else if (funcao) {
+        conexao.off(evento, traduzidos.get(funcao) || funcao);
+        traduzidos.delete(funcao);
+      } else {
+        conexao.off(evento);
+      }
+      return socket;
+    },
+    emit(evento, ...args) {
+      const resposta = typeof args[args.length - 1] === "function" ? args.pop() : null;
+      if (pronta) enviar(evento, args, resposta);
+      else if (!SO_CONECTADO.has(evento)) pendentes.push([evento, args, resposta]);
+      else if (resposta) resposta(undefined);
+      return socket;
+    },
+    disconnect() {
+      encerrada = true;
+      clearTimeout(temporizador);
+      pendentes.length = 0;
+      if (pronta) conexao.stop();
+      return socket;
+    },
+  };
+
+  conectar();
   return socket;
 }
 

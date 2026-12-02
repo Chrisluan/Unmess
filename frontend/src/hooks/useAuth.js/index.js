@@ -5,6 +5,7 @@ import openSocket from "../../services/socket-io";
 import { toast } from "react-toastify";
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
+import { renovarSessao } from "../../services/sessao";
 import toastError from "../../errors/toastError";
 
 /**
@@ -55,26 +56,6 @@ const useAuth = () => {
 
   if (!interceptoresInstalados.current) {
     interceptoresInstalados.current = true;
-    let renovando = null;
-
-    const renovarSessao = () => {
-      // Várias requisições podem vencer juntas; todas esperam a mesma renovação.
-      if (!renovando) {
-        renovando = api
-          .post("/auth/refresh_token")
-          .then(({ data }) => {
-            if (data?.token) {
-              localStorage.setItem("token", JSON.stringify(data.token));
-              api.defaults.headers.Authorization = `Bearer ${data.token}`;
-            }
-          })
-          .finally(() => {
-            renovando = null;
-          });
-      }
-      return renovando;
-    };
-
     api.interceptors.request.use(
       (config) => {
         const token = localStorage.getItem("token");

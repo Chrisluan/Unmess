@@ -76,8 +76,8 @@ public sealed class RecebimentoDeMensagens(
         if (mensagem.Media is { } midia)
         {
             dados.ArquivoDeMidia = midia.Ref;
-            dados.Corpo = tipo == "sticker" ? corpo : string.IsNullOrEmpty(corpo) ? midia.Filename ?? midia.Ref : corpo;
             dados.TipoDeMidia = tipo == "sticker" ? "sticker" : midia.Mimetype.Split('/')[0];
+            dados.Corpo = dados.TipoDeMidia is "sticker" or "audio" ? corpo : string.IsNullOrEmpty(corpo) ? midia.Filename ?? midia.Ref : corpo;
         }
 
         var rastreado = await db.Tickets.FirstAsync(item => item.Id == ticket.Id, cancellationToken);
@@ -108,7 +108,7 @@ public sealed class RecebimentoDeMensagens(
 
     private async Task EnviarForaDoHorarioAsync(int empresaId, int conexaoId, Ticket ticket, CancellationToken cancellationToken)
     {
-        if (await configuracoes.LerAsync("outOfHoursMessageEnabled", empresaId, string.Empty, cancellationToken) != "enabled" ||
+        if (!await configuracoes.LerBooleanoAsync("outOfHoursMessageEnabled", empresaId, false, cancellationToken) ||
             await horario.EstaAbertoAsync(empresaId, cancellationToken))
         {
             return;
@@ -144,7 +144,7 @@ public sealed class RecebimentoDeMensagens(
 
         var ticket = await tickets.CarregarAsync(ticketId, null, cancellationToken);
         var texto = FormatadorDeMensagem.Formatar($"‎{conexao.MensagemDeSaudacao}\n{opcoes}", ticket.Contato);
-        sistema.EnviarComAtraso(ticketId, conexao.Id, $"{ticket.Contato?.Numero}@c.us", texto);
+        sistema.EnviarComAtraso(ticketId, conexao.Id, EnvioPeloWhatsapp.ChatId(ticket), texto);
     }
 
     private async Task<string?> CitadaConhecidaAsync(string? citadaId, CancellationToken cancellationToken) =>

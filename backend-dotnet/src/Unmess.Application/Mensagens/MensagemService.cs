@@ -28,7 +28,13 @@ public sealed record DadosDaMensagem
 {
     [JsonPropertyName("body")] public string? Corpo { get; init; }
     [JsonPropertyName("quotedMsg")] public MensagemCitada? Citada { get; init; }
+    [JsonPropertyName("clientId")] public string? IdDoCliente { get; init; }
+    [JsonPropertyName("caption")] public string? Legenda { get; init; }
 }
+
+public sealed record MensagemEnviada([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("ack")] int Ack);
+
+public sealed record MensagensEnviadas([property: JsonPropertyName("messages")] IReadOnlyList<MensagemEnviada> Mensagens);
 
 public sealed record DadosDeEncaminhamento
 {
@@ -41,6 +47,7 @@ public sealed class MensagemService(
     IUsuarioAtual usuarioAtual,
     TicketService tickets,
     EnvioPeloWhatsapp envio,
+    EnvioUnico envioUnico,
     RegistroDeMensagens registro,
     IWhatsappGateway gateway,
     IFileStorage arquivos,
@@ -92,21 +99,33 @@ public sealed class MensagemService(
         return resposta;
     }
 
-    public async Task EnviarAsync(int ticketId, DadosDaMensagem dados, IReadOnlyList<ArquivoEnviado> midias, CancellationToken cancellationToken)
+    public async Task<MensagensEnviadas> EnviarAsync(int ticketId, DadosDaMensagem dados, IReadOnlyList<ArquivoEnviado> midias, CancellationToken cancellationToken)
     {
         var empresaId = usuarioAtual.EmpresaIdObrigatoria();
         var ticket = await tickets.CarregarAsync(ticketId, empresaId, cancellationToken);
         await tickets.MarcarMensagensComoLidasAsync(ticket, cancellationToken);
 
+        var chave = string.IsNullOrEmpty(dados.IdDoCliente) ? null : $"{empresaId}:{ticketId}:{dados.IdDoCliente}";
+        var enviadas = await envioUnico.ExecutarAsync(chave, () => EnviarAoContatoAsync(ticket, dados, midias, CancellationToken.None));
+        logger.LogInformation("Mensagem enviada ao WhatsApp: ticket {TicketId}, conexão {WhatsappId}, mensagens {MessageIds}",
+            ticket.Id, ticket.ConexaoWhatsappId, string.Join(",", enviadas.Mensagens.Select(mensagem => mensagem.Id)));
+        return enviadas;
+    }
+
+    private async Task<MensagensEnviadas> EnviarAoContatoAsync(Ticket ticket, DadosDaMensagem dados, IReadOnlyList<ArquivoEnviado> midias, CancellationToken cancellationToken)
+    {
         if (midias.Count > 0)
         {
-            foreach (var arquivo in midias)
+            var enviadas = new List<MensagemEnviada>();
+            foreach (var (arquivo, indice) in midias.Select((arquivo, indice) => (arquivo, indice)))
             {
-                var legenda = string.IsNullOrEmpty(dados.Corpo) ? null : FormatadorDeMensagem.Formatar(dados.Corpo, ticket.Contato);
+                var texto = indice == 0 && !string.IsNullOrWhiteSpace(dados.Legenda) ? dados.Legenda.Trim() : null;
+                var legenda = texto is null ? null : FormatadorDeMensagem.Formatar(texto, ticket.Contato);
                 var midia = await envio.PrepararUploadAsync(arquivo, legenda, cancellationToken);
-                await envio.EnviarMidiaAsync(ticket, midia, EnvioPeloWhatsapp.Previa(midia, dados.Corpo, arquivo.NomeOriginal), null, cancellationToken);
+                var mensagem = await envio.EnviarMidiaAsync(ticket, midia, EnvioPeloWhatsapp.Previa(midia, texto, arquivo.NomeOriginal), null, cancellationToken);
+                enviadas.Add(new MensagemEnviada(mensagem.Id, mensagem.Ack));
             }
-            return;
+            return new MensagensEnviadas(enviadas);
         }
 
         var corpo = dados.Corpo ?? string.Empty;
@@ -117,7 +136,8 @@ public sealed class MensagemService(
                      ?? new Mensagem { Id = dados.Citada.Id, DeMim = dados.Citada.DeMim == true };
         }
 
-        await envio.EnviarTextoAsync(ticket, FormatadorDeMensagem.Formatar(corpo, ticket.Contato), citada, corpo, null, cancellationToken);
+        var enviada = await envio.EnviarTextoAsync(ticket, FormatadorDeMensagem.Formatar(corpo, ticket.Contato), citada, corpo, null, cancellationToken);
+        return new MensagensEnviadas([new MensagemEnviada(enviada.Id, enviada.Ack)]);
     }
 
     public async Task RegistrarRecadoDeTransferenciaAsync(int ticketId, string recado, CancellationToken cancellationToken)

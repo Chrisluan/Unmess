@@ -80,7 +80,7 @@ export default defineConfig({
         // públicas do atualizador, encaminhadas pelo servidor do frontend.
         // Devolver o index.html para elas faria o widget tentar ler HTML como
         // JSON na hora de se inscrever para notificação.
-        navigateFallbackDenylist: [/^\/api/, /^\/public/, /^\/socket\.io/, /^\/upu/],
+        navigateFallbackDenylist: [/^\/api/, /^\/public/, /^\/socket/, /^\/upu/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/public/"),

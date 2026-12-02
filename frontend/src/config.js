@@ -32,15 +32,6 @@ export function getBackendUrl() {
   return `${protocol}//${hostname}:8080`;
 }
 
-export function getPlatformUrl() {
-  const explicito = getConfig("VITE_PLATFORM_URL");
-  return explicito ? explicito.replace(/\/+$/, "") : getBackendUrl();
-}
-
-export function platformIsSeparate() {
-  return getPlatformUrl() !== getBackendUrl();
-}
-
 export function getHoursCloseTicketsAuto() {
   return getConfig("VITE_HOURS_CLOSE_TICKETS_AUTO");
 }

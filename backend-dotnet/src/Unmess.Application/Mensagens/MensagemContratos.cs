@@ -72,6 +72,11 @@ public static class AckDaMensagem
         "delivered" => 2,
         "read" => 3,
         "played" => 4,
+        "failed" or "error" => Falha,
         _ => 0
     };
+
+    public const int Falha = -1;
+
+    public static bool Avanca(int atual, int novo) => novo > atual || (novo == Falha && atual < 1);
 }

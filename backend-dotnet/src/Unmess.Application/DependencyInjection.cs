@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<EnvioPeloWhatsapp>();
         services.AddScoped<TicketService>();
         services.AddScoped<AberturaDeTickets>();
+        services.AddSingleton<EnvioUnico>();
         services.AddScoped<MensagemService>();
         services.AddScoped<MensagensDoSistema>();
         services.AddScoped<HorarioDeFuncionamento>();

@@ -49,7 +49,7 @@ public sealed class FormatadorDeMensagemTests
     [InlineData("delivered", 2)]
     [InlineData("read", 3)]
     [InlineData("played", 4)]
-    [InlineData("failed", 0)]
+    [InlineData("failed", -1)]
     public void Maps_gateway_status_to_ack(string status, int ack)
     {
         Assert.Equal(ack, AckDaMensagem.DaSituacao(status));

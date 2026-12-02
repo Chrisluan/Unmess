@@ -1,19 +1,18 @@
 # Ambiente local de desenvolvimento
 
-Este guia sobe o Unmess inteiro na sua máquina: frontend, backend Node (que ainda atende o produto), backend .NET (a nova base, que assume rota por rota) e o gateway WhatsApp em Node.
+Este guia sobe o Unmess inteiro na sua máquina: frontend, backend .NET e o gateway WhatsApp em Node.
 
 ## O que roda e onde
 
 | Serviço | Pasta | Porta | Como roda |
 | --- | --- | --- | --- |
 | Frontend (React + Vite) | `frontend/` | 3001 | código-fonte, hot reload |
-| Backend Node (Express + Sequelize) | `backend/` | 8080 | código-fonte, hot reload |
-| Backend .NET (ASP.NET Core 10) | `backend-dotnet/` | 5240 | `dotnet watch` |
+| Backend .NET (ASP.NET Core 10) | `backend-dotnet/` | 8080 | `dotnet watch` |
 | Gateway WhatsApp (Baileys) | `whatsapp-gateway/` | 8090 | `node --watch` |
 | MySQL 8.4 | container | 127.0.0.1:3306 | `deploy/compose.dev.yaml` |
 | Redis 7.4 | container | 127.0.0.1:6379 | `deploy/compose.dev.yaml` |
 
-O frontend fala com o backend Node em `http://localhost:8080`. O gateway entrega os eventos do WhatsApp ao backend .NET em `/internal/whatsapp-gateway/events`, assinados com HMAC.
+O frontend fala com o backend .NET em `http://localhost:8080`. A pasta `backend/` (Node) fica só pelas migrations, seeds e uploads, até a virada em produção (`docs/migration/virada.md`). O gateway entrega os eventos do WhatsApp ao backend .NET em `/internal/whatsapp-gateway/events`, assinados com HMAC.
 
 Por padrão o gateway roda em **modo fake**: simula QR, conexão, envio, confirmação de leitura e mensagens recebidas, sem tocar em nenhum número real.
 
@@ -39,7 +38,7 @@ cd Unmess
 - `setup` instala as dependências de todos os projetos, cria o `.env` a partir do `.env.example` com segredos aleatórios de desenvolvimento e gera `backend/.env.localhost` e `frontend/.env.localhost`.
 - `up` sobe MySQL e Redis e espera os dois ficarem saudáveis.
 - `migrate` e `seed` preparam o banco de dev. O seed cria o super-admin `super@whaticket.com` / `super123`.
-- `dev` sobe os quatro serviços num só terminal, com prefixo colorido por serviço. `Ctrl+C` para tudo.
+- `dev` sobe os três serviços num só terminal, com prefixo colorido por serviço. `Ctrl+C` para tudo.
 
 Abra http://localhost:3001 e entre com o super-admin.
 
@@ -72,15 +71,9 @@ Os eventos aparecem no log do backend .NET como `Gateway event ...`. O contrato 
 
 Para testar com WhatsApp de verdade, troque `GATEWAY_MODE=baileys` no `.env` e use **somente um número de teste**. Nunca conecte o número de produção em dev: duas sessões no mesmo número se derrubam e podem enviar mensagens reais.
 
-## O backend Node e o WhatsApp
-
-O backend Node ainda tem a própria conexão de WhatsApp (`WHATSAPP_PROVIDER=whaileys`). No banco de dev não existe nenhuma conexão cadastrada, então nada conecta sozinho. Se você criar uma conexão pela tela, ela vai pedir QR: use só número de teste.
-
-Ligar o backend Node ao gateway, em vez do whaileys, é o próximo passo da Fase 8 e ainda não foi feito.
-
 ## Problemas comuns
 
 - **"Comando 'docker' nao encontrado"**: instale e abra o Docker Desktop.
 - **Porta 3306 ocupada**: mude `DB_PORT` no `.env` e rode `.\scripts\dev.ps1 setup -Force` para regenerar o `backend/.env.localhost`.
-- **"Sessão expirada" na tela de login**: o backend Node não alcança o banco. Rode `up` e `migrate`.
+- **"Sessão expirada" na tela de login**: o backend não alcança o banco. Rode `up` e `migrate`.
 - **Mudou o `.env`**: rode `.\scripts\dev.ps1 setup -Force` para regenerar os `.env.localhost`.

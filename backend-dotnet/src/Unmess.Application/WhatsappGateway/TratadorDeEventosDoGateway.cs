@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Unmess.Application.Common;
 using Unmess.Application.Conexoes;
 using Unmess.Application.Mensagens;
+using Unmess.Domain.Mensagens;
 
 namespace Unmess.Application.WhatsappGateway;
 
@@ -52,15 +53,37 @@ public sealed class TratadorDeEventosDoGateway(
         }
     }
 
+    private static readonly TimeSpan[] EsperasDaMensagem = [TimeSpan.Zero, TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(1)];
+
     private async Task AtualizarAckAsync(GatewayMessageStatus situacao, CancellationToken cancellationToken)
     {
-        var mensagem = await db.Mensagens.FirstOrDefaultAsync(item => item.Id == situacao.MessageId, cancellationToken);
+        Mensagem? mensagem = null;
+        foreach (var espera in EsperasDaMensagem)
+        {
+            await Task.Delay(espera, cancellationToken);
+            mensagem = await db.Mensagens.FirstOrDefaultAsync(item => item.Id == situacao.MessageId, cancellationToken);
+            if (mensagem is not null)
+            {
+                break;
+            }
+        }
         if (mensagem is null)
         {
+            logger.LogWarning("Status {Status} received for unknown message {MessageId}", situacao.Status, situacao.MessageId);
             return;
         }
 
-        mensagem.Ack = AckDaMensagem.DaSituacao(situacao.Status);
+        var ack = AckDaMensagem.DaSituacao(situacao.Status);
+        if (!AckDaMensagem.Avanca(mensagem.Ack, ack))
+        {
+            return;
+        }
+        if (ack == AckDaMensagem.Falha)
+        {
+            logger.LogError("WhatsApp refused message {MessageId} of ticket {TicketId}", mensagem.Id, mensagem.TicketId);
+        }
+
+        mensagem.Ack = ack;
         await db.SaveChangesAsync(cancellationToken);
         await registro.AvisarAtualizacaoAsync(mensagem.Id, cancellationToken);
     }

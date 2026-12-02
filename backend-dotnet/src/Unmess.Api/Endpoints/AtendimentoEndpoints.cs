@@ -77,7 +77,12 @@ public static class AtendimentoEndpoints
                 if (request.HasFormContentType)
                 {
                     var formulario = await request.ReadFormAsync(cancellationToken);
-                    dados = new DadosDaMensagem { Corpo = formulario["body"].FirstOrDefault() };
+                    dados = new DadosDaMensagem
+                    {
+                        Corpo = formulario["body"].FirstOrDefault(),
+                        IdDoCliente = formulario["clientId"].FirstOrDefault(),
+                        Legenda = formulario["caption"].FirstOrDefault()
+                    };
                     midias.AddRange(formulario.Files.GetFiles("medias").Select(arquivo => new ArquivoEnviado(arquivo.FileName, arquivo.ContentType, arquivo.Length, arquivo.OpenReadStream)));
                 }
                 else
@@ -85,8 +90,7 @@ public static class AtendimentoEndpoints
                     dados = await request.ReadFromJsonAsync<DadosDaMensagem>(cancellationToken) ?? new DadosDaMensagem();
                 }
 
-                await servico.EnviarAsync(ticketId, dados, midias, cancellationToken);
-                return Results.Ok();
+                return Results.Ok(await servico.EnviarAsync(ticketId, dados, midias, cancellationToken));
             })
             .RequireCompanyPermission("tickets:edit")
             .DisableAntiforgery();

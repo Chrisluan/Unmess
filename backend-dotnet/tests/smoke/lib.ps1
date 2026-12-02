@@ -1,4 +1,4 @@
-$base = if ($env:UNMESS_API_URL) { $env:UNMESS_API_URL } else { "http://localhost:5240" }
+$base = if ($env:UNMESS_API_URL) { $env:UNMESS_API_URL } else { "http://localhost:8080" }
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
 function Call($method, $path, $body = $null, $token = $null) {

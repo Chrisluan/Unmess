@@ -93,7 +93,7 @@ public sealed partial class EnvioPeloWhatsapp(
             throw new AppException(ErroAoEnviar);
         }
 
-        return await RegistrarAsync(ticket, enviado.MessageId, midia.Legenda ?? midia.NomeOriginal, midia.Arquivo, midia.TipoDaMensagem, null, ultimaMensagem, usuarioId, cancellationToken);
+        return await RegistrarAsync(ticket, enviado.MessageId, midia.Legenda ?? (midia.TipoDaMensagem is "audio" or "sticker" ? string.Empty : midia.NomeOriginal), midia.Arquivo, midia.TipoDaMensagem, null, ultimaMensagem, usuarioId, cancellationToken);
     }
 
     public async Task<Mensagem> EnviarModeloAsync(Ticket ticket, GatewayTemplateSend modelo, string corpo, int? usuarioId, CancellationToken cancellationToken)

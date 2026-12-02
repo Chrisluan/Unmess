@@ -61,3 +61,6 @@ certs/
 # senha do painel.
 /upu/publicacao/
 /upu/dados/
+
+# Backend .NET publicado
+/publicado/
