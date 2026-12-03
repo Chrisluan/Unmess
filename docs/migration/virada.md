@@ -33,6 +33,8 @@ App com raiz em `backend-dotnet/src/Unmess.Api` e health check em `/health/ready
 
 O `servidor.json` dessa pasta roda as migrations do Sequelize (`scripts/migrations`) em todo deploy, antes da troca. Se uma falhar, nada é trocado.
 
+Banco sem usuários: `node scripts/migrations/create-super-admin.js <e-mail>` (na release) cria o super admin e mostra a senha uma vez; `--reset` gera outra. Não usar o seed, que tem senha padrão pública.
+
 ## Passos
 
 1. Backup do banco, de `backend/public` e do `.env`. Anotar o commit em produção e guardar o `frontend/build` atual.
