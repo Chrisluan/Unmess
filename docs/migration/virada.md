@@ -29,7 +29,9 @@ O gateway usa as variáveis de `docs/deploy.md`, com `GATEWAY_CORE_WEBHOOK_URL` 
 
 ### Pelo Brusco
 
-App com raiz em `backend-dotnet`, projeto `Unmess.Api` e health check em `/health/ready` (com a rota `/`, o deploy passa mesmo sem banco). O Brusco já passa `ASPNETCORE_URLS` e `DATA_DIR` (uploads em `DATA_DIR/public`). Em Variáveis, preencher `JWT_SECRET`, `JWT_REFRESH_SECRET` (32 caracteres ou mais; sem eles o processo encerra ao iniciar), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (se o banco não for criado pelo Brusco), `GATEWAY_URL`, `GATEWAY_API_TOKEN`, `GATEWAY_WEBHOOK_SECRET`, `PUBLIC_ORIGINS` e `FFMPEG_PATH`.
+App com raiz em `backend-dotnet/src/Unmess.Api` e health check em `/health/ready` (com a rota `/`, o deploy passa mesmo sem banco). O Brusco já passa `ASPNETCORE_URLS` e `DATA_DIR` (uploads em `DATA_DIR/public`). Em Variáveis, preencher `JWT_SECRET`, `JWT_REFRESH_SECRET` (32 caracteres ou mais; sem eles o processo encerra ao iniciar), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (se o banco não for criado pelo Brusco), `GATEWAY_URL`, `GATEWAY_API_TOKEN`, `GATEWAY_WEBHOOK_SECRET`, `PUBLIC_ORIGINS` e `FFMPEG_PATH`.
+
+O `servidor.json` dessa pasta roda as migrations do Sequelize (`scripts/migrations`) em todo deploy, antes da troca. Se uma falhar, nada é trocado.
 
 ## Passos
 

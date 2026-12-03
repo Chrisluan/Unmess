@@ -1,0 +1,3 @@
+{
+  "migrar": "npm ci --no-audit --no-fund --prefix ../../../scripts/migrations && npm run migrate --prefix ../../../scripts/migrations"
+}
