@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 
 import makeStyles from "@mui/styles/makeStyles";
 import TextField from "@mui/material/TextField";
+import MenuItem from "@mui/material/MenuItem";
+import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import FormControlLabel from "@mui/material/FormControlLabel";
@@ -9,8 +11,10 @@ import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
 import Typography from "@mui/material/Typography";
 
+import { toast } from "react-toastify";
 import api from "../../../services/api";
 import toastError from "../../../errors/toastError";
+import { i18n } from "../../../translate/i18n";
 import usePermissions from "../../../hooks/usePermissions";
 
 const useStyles = makeStyles((theme) => ({
@@ -90,6 +94,28 @@ const AbaProposta = ({ deal, onSalvo }) => {
   const [form, setForm] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [condicoes, setCondicoes] = useState([]);
+  const podeAtribuir = can("crm:assign") && can("crm:edit");
+  const [cliente, setCliente] = useState(null);
+  const [clientes, setClientes] = useState([]);
+  const [buscaCliente, setBuscaCliente] = useState("");
+  const [vendedores, setVendedores] = useState([]);
+
+  useEffect(() => {
+    api
+      .get("/users", { params: { pageNumber: 1 } })
+      .then(({ data }) => setVendedores(data?.users || []))
+      .catch(() => setVendedores([]));
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      api
+        .get("/customers", { params: { searchParam: buscaCliente, pageNumber: 1 } })
+        .then(({ data }) => setClientes(data?.customers || []))
+        .catch(() => setClientes([]));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [buscaCliente]);
 
   // Condições cadastradas no financeiro: escolher uma aqui é o que faz a
   // cobrança do pedido já sair com as parcelas certas.
@@ -101,8 +127,9 @@ const AbaProposta = ({ deal, onSalvo }) => {
   }, []);
 
   useEffect(() => {
+    setCliente(deal.customer || null);
     setForm({
-      title: deal.title || "",
+      responsibleUserId: deal.responsibleUserId || "",
       dataEntrega: paraCampoData(deal.deliveryAt),
       horaEntrega: paraCampoHora(deal.deliveryAt),
       deliveryToArrange: Boolean(deal.deliveryToArrange),
@@ -131,6 +158,15 @@ const AbaProposta = ({ deal, onSalvo }) => {
   const liquido = Math.max(0, bruto - abatimento);
 
   const salvar = async () => {
+    if (!cliente) {
+      toast.error(i18n.t("backendErrors.ERR_DEAL_CUSTOMER_REQUIRED"));
+      return;
+    }
+    if (!form.responsibleUserId) {
+      toast.error(i18n.t("backendErrors.ERR_DEAL_RESPONSIBLE_REQUIRED"));
+      return;
+    }
+
     setSalvando(true);
     try {
       // Data e hora são dois campos na tela e um só no banco: juntar aqui evita
@@ -147,7 +183,10 @@ const AbaProposta = ({ deal, onSalvo }) => {
               discountType: form.discountType,
             }
           : {}),
-        title: form.title,
+        ...(cliente.id !== deal.customerId ? { customerId: cliente.id } : {}),
+        ...(podeAtribuir && Number(form.responsibleUserId) !== deal.responsibleUserId
+          ? { responsibleUserId: Number(form.responsibleUserId) }
+          : {}),
         deliveryAt,
         deliveryToArrange: form.deliveryToArrange,
         deliveryMode: form.deliveryMode,
@@ -174,6 +213,40 @@ const AbaProposta = ({ deal, onSalvo }) => {
         <div className={classes.tituloSecao}>Dados do orçamento</div>
 
         <div className={classes.grade}>
+          <Autocomplete
+            options={clientes}
+            value={cliente}
+            disabled={!podeEditar}
+            getOptionLabel={(opcao) => opcao.tradeName || opcao.name || ""}
+            isOptionEqualToValue={(opcao, valor) => opcao.id === valor.id}
+            onChange={(_, valor) => setCliente(valor)}
+            onInputChange={(_, valor) => setBuscaCliente(valor)}
+            renderInput={(params) => (
+              <TextField {...params} label="Cliente" size="small" variant="outlined" required />
+            )}
+          />
+
+          <TextField
+            select
+            label="Vendedor"
+            size="small"
+            variant="outlined"
+            required
+            value={form.responsibleUserId || ""}
+            disabled={!podeEditar || !podeAtribuir}
+            onChange={(e) => mudar("responsibleUserId", e.target.value)}
+          >
+            {deal.responsibleUser &&
+              !vendedores.some((v) => v.id === deal.responsibleUser.id) && (
+                <MenuItem value={deal.responsibleUser.id}>{deal.responsibleUser.name}</MenuItem>
+              )}
+            {vendedores.map((v) => (
+              <MenuItem key={v.id} value={v.id}>
+                {v.name}
+              </MenuItem>
+            ))}
+          </TextField>
+
           <TextField
             label="Data de entrega"
             type="date"

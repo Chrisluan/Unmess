@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useContext } from "react";
 
 import * as Yup from "yup";
 import { Formik, Form, Field } from "formik";
@@ -20,6 +20,7 @@ import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import usePermissions from "../../hooks/usePermissions";
+import { AuthContext } from "../../context/Auth/AuthContext";
 
 const useStyles = makeStyles((theme) => ({
   linha: {
@@ -68,6 +69,8 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
   const { can } = usePermissions();
   const verValores = can("crm:viewValues");
   const podeAtribuir = can("crm:assign");
+  const { user: usuarioAtual } = useContext(AuthContext);
+  const [faltaCliente, setFaltaCliente] = useState(false);
   const isMounted = useRef(true);
 
   const [deal, setDeal] = useState(initialState);
@@ -121,8 +124,13 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
 
     const fetchDeal = async () => {
       if (!dealId) {
-        setDeal({ ...initialState, stageId: stageId || "" });
+        setDeal({
+          ...initialState,
+          stageId: stageId || "",
+          responsibleUserId: usuarioAtual?.id || "",
+        });
         setCustomerSelecionado(null);
+        setFaltaCliente(false);
         return;
       }
 
@@ -156,13 +164,18 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
   };
 
   const handleSave = async (values) => {
+    if (!customerSelecionado) {
+      setFaltaCliente(true);
+      return;
+    }
+
     const payload = {
       ...values,
       value: values.value === "" ? 0 : Number(values.value),
       // Campos vazios viram null para o backend não gravar string vazia em
       // coluna de data ou de chave estrangeira.
       expectedCloseAt: values.expectedCloseAt || null,
-      responsibleUserId: values.responsibleUserId || null,
+      responsibleUserId: values.responsibleUserId || usuarioAtual?.id || null,
       stageId: values.stageId || null,
       // Sem coluna escolhida o backend usa a porta de entrada deste quadro.
       boardId: boardId || null,
@@ -219,12 +232,18 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
                 value={customerSelecionado}
                 getOptionLabel={(opcao) => opcao.tradeName || opcao.name || ""}
                 isOptionEqualToValue={(opcao, valor) => opcao.id === valor.id}
-                onChange={(_, valor) => setCustomerSelecionado(valor)}
+                onChange={(_, valor) => {
+                  setCustomerSelecionado(valor);
+                  if (valor) setFaltaCliente(false);
+                }}
                 onInputChange={(_, valor) => setBuscaCliente(valor)}
                 renderInput={(params) => (
                   <TextField
                     {...params}
                     label={i18n.t("crm.dealModal.form.customer")}
+                    required
+                    error={faltaCliente}
+                    helperText={faltaCliente ? i18n.t("backendErrors.ERR_DEAL_CUSTOMER_REQUIRED") : undefined}
                     variant="outlined"
                     margin="dense"
                     fullWidth
@@ -291,14 +310,15 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
                   select
                   label={i18n.t("crm.dealModal.form.responsible")}
                   name="responsibleUserId"
+                  required
                   disabled={Boolean(dealId) && !podeAtribuir}
                   variant="outlined"
                   margin="dense"
                   className={classes.campo}
                 >
-                  <MenuItem value="">
-                    {i18n.t("crm.dealModal.form.noResponsible")}
-                  </MenuItem>
+                  {usuarioAtual?.id && !users.some((u) => u.id === usuarioAtual.id) && (
+                    <MenuItem value={usuarioAtual.id}>{usuarioAtual.name}</MenuItem>
+                  )}
                   {users.map((user) => (
                     <MenuItem key={user.id} value={user.id}>
                       {user.name}

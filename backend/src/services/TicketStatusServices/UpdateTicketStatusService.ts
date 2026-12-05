@@ -1,4 +1,4 @@
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
 
 import TicketStatus from "../../models/TicketStatus";
 import AppError from "../../errors/AppError";
@@ -41,7 +41,7 @@ const UpdateTicketStatusService = async ({
   if (isDefault) {
     await TicketStatus.update(
       { isDefault: false },
-      { where: { companyId, type: type || status.type }, transaction }
+      { where: { companyId, type: type || status.type, id: { [Op.ne]: status.id } }, transaction }
     );
   }
 

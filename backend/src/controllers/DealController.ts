@@ -226,6 +226,14 @@ export const update = async (
     delete dealData.discountType;
   }
 
+  if (dealData.customerId === null) {
+    throw new AppError("ERR_DEAL_CUSTOMER_REQUIRED", 400);
+  }
+
+  if (dealData.responsibleUserId === null) {
+    throw new AppError("ERR_DEAL_RESPONSIBLE_REQUIRED", 400);
+  }
+
   if (dealData.responsibleUserId !== undefined) {
     await garantirPermissao(req, "crm:assign", "definir o responsável");
   }

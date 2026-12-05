@@ -142,6 +142,10 @@ const CreateDealService = async ({
   const clienteId = customerId || doTicket.customerId || null;
   const contatoId = contactId || doTicket.contactId || null;
 
+  if (!clienteId && !contatoId) {
+    throw new AppError("ERR_DEAL_CUSTOMER_REQUIRED", 400);
+  }
+
   const nomeDoCliente = clienteId
     ? await Customer.findOne({ where: { id: clienteId, companyId } }).then(
         c => c?.tradeName || c?.name
@@ -167,7 +171,7 @@ const CreateDealService = async ({
     boardId: destino.boardId,
     customerId: clienteId,
     contactId: contatoId,
-    responsibleUserId: responsibleUserId || null,
+    responsibleUserId: responsibleUserId || userId || null,
     status: destino.type === "lost" ? "lost" : "open",
     order: 0,
     companyId
