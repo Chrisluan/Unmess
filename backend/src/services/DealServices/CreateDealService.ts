@@ -11,9 +11,11 @@ import ListBoardsService from "../BoardServices/ListBoardsService";
 import DealTicket from "../../models/DealTicket";
 import Ticket from "../../models/Ticket";
 import clienteDoTicket from "./ClienteDoTicket";
+import Customer from "../../models/Customer";
+import Contact from "../../models/Contact";
 
 interface Request {
-  title: string;
+  title?: string;
   value?: number;
   expectedCloseAt?: Date;
   notes?: string;
@@ -137,19 +139,39 @@ const CreateDealService = async ({
     : 0;
   const validUntil = diasDeValidade > 0 ? addDays(new Date(), diasDeValidade) : null;
 
+  const clienteId = customerId || doTicket.customerId || null;
+  const contatoId = contactId || doTicket.contactId || null;
+
+  if (!clienteId && !contatoId) {
+    throw new AppError("ERR_DEAL_CUSTOMER_REQUIRED", 400);
+  }
+
+  const nomeDoCliente = clienteId
+    ? await Customer.findOne({ where: { id: clienteId, companyId } }).then(
+        c => c?.tradeName || c?.name
+      )
+    : contatoId
+      ? (await Contact.findOne({ where: { id: contatoId, companyId } }))?.name
+      : null;
+
+  const tituloFinal =
+    title?.trim() ||
+    nomeDoCliente ||
+    (quoteNumber ? `Orçamento nº ${quoteNumber}` : `OP nº ${orderNumber}`);
+
   const deal = await Deal.create({
     quoteNumber,
     orderNumber,
     validUntil,
-    title,
+    title: tituloFinal,
     value,
     expectedCloseAt: expectedCloseAt || null,
     notes,
     stageId: destino.id,
     boardId: destino.boardId,
-    customerId: customerId || doTicket.customerId || null,
-    contactId: contactId || doTicket.contactId || null,
-    responsibleUserId: responsibleUserId || null,
+    customerId: clienteId,
+    contactId: contatoId,
+    responsibleUserId: responsibleUserId || userId || null,
     status: destino.type === "lost" ? "lost" : "open",
     order: 0,
     companyId

@@ -1346,6 +1346,8 @@ const messages = {
         ERR_TICKET_STATUS_INVALID_TYPE: "Tipo de motivo inválido.",
         ERR_BUSINESS_HOURS_INVALID: "Horário de atendimento inválido.",
         ERR_BUSINESS_HOURS_INVALID_TIME: "Use o formato de hora HH:MM.",
+        ERR_DEAL_CUSTOMER_REQUIRED: "Informe o cliente do negócio.",
+        ERR_DEAL_RESPONSIBLE_REQUIRED: "Informe o vendedor responsável.",
         ERR_NO_CUSTOMER_FOUND: "Cliente não encontrado.",
         ERR_TEAM_CHANNEL_NOT_FOUND: "Canal não encontrado.",
         ERR_TEAM_CHANNEL_NAME_REQUIRED: "Dê um nome ao canal.",

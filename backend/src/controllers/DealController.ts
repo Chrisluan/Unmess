@@ -33,7 +33,7 @@ type IndexQuery = {
 };
 
 interface DealData {
-  title: string;
+  title?: string;
   value?: number;
   expectedCloseAt?: Date;
   notes?: string;
@@ -152,7 +152,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const newDeal: DealData = req.body;
 
   const schema = Yup.object().shape({
-    title: Yup.string().required(),
+    title: Yup.string().nullable(),
     value: Yup.number().min(0)
   });
 
@@ -224,6 +224,14 @@ export const update = async (
     delete dealData.value;
     delete dealData.discount;
     delete dealData.discountType;
+  }
+
+  if (dealData.customerId === null) {
+    throw new AppError("ERR_DEAL_CUSTOMER_REQUIRED", 400);
+  }
+
+  if (dealData.responsibleUserId === null) {
+    throw new AppError("ERR_DEAL_RESPONSIBLE_REQUIRED", 400);
   }
 
   if (dealData.responsibleUserId !== undefined) {

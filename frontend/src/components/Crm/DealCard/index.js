@@ -4,7 +4,6 @@ import ptBR from "date-fns/locale/pt-BR";
 
 import makeStyles from "@mui/styles/makeStyles";
 import Paper from "@mui/material/Paper";
-import Typography from "@mui/material/Typography";
 import Avatar from "@mui/material/Avatar";
 import Tooltip from "@mui/material/Tooltip";
 import IconButton from "@mui/material/IconButton";
@@ -397,8 +396,6 @@ const DealCard = ({
           </span>
         )}
       </div>
-
-      <Typography className={classes.titulo}>{deal.title}</Typography>
 
       {/* Sem isto, saber de quem é o card exigia abri-lo. */}
       <div className={classes.cliente}>
