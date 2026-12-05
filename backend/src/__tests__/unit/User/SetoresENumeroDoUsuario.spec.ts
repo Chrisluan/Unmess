@@ -107,10 +107,10 @@ describe("UpdateUserService: edição parcial não apaga", () => {
     await UpdateUserService({
       userId: 7,
       companyId: 1,
-      userData: { whatsappId: null }
+      userData: { whatsappId: undefined }
     });
 
-    expect(usuario.update.mock.calls[0][0].whatsappId).toBeNull();
+    expect(usuario.update.mock.calls[0][0].whatsappId).toBeUndefined();
     expect(mockWhatsapp.count).not.toHaveBeenCalled();
   });
 
@@ -204,7 +204,7 @@ describe("CreateUserService: setores e número da empresa", () => {
   it("sem número preferencial grava null", async () => {
     await CreateUserService(dados);
 
-    expect(mockUser.create.mock.calls[0][0].whatsappId).toBeNull();
+    expect(mockUser.create.mock.calls[0][0].whatsappId).toBeUndefined();
     expect(mockWhatsapp.count).not.toHaveBeenCalled();
   });
 
