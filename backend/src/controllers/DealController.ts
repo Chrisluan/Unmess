@@ -33,7 +33,7 @@ type IndexQuery = {
 };
 
 interface DealData {
-  title: string;
+  title?: string;
   value?: number;
   expectedCloseAt?: Date;
   notes?: string;
@@ -152,7 +152,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const newDeal: DealData = req.body;
 
   const schema = Yup.object().shape({
-    title: Yup.string().required(),
+    title: Yup.string().nullable(),
     value: Yup.number().min(0)
   });
 

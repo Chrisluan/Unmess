@@ -9,10 +9,6 @@ import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import Chip from "@mui/material/Chip";
 import Tooltip from "@mui/material/Tooltip";
-import Dialog from "@mui/material/Dialog";
-import DialogTitle from "@mui/material/DialogTitle";
-import DialogContent from "@mui/material/DialogContent";
-import DialogActions from "@mui/material/DialogActions";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/DeleteOutline";
 import PrintIcon from "@mui/icons-material/Print";
@@ -123,8 +119,6 @@ const TicketDeals = ({ onCarregado }) => {
   const [aberto, setAberto] = useState(null);
   const [rascunho, setRascunho] = useState([]);
   const [salvando, setSalvando] = useState(false);
-  const [dialogoAberto, setDialogoAberto] = useState(false);
-  const [novoTitulo, setNovoTitulo] = useState("");
   const [criando, setCriando] = useState(false);
 
   const podeEditar = can("crm:editItems");
@@ -201,14 +195,11 @@ const TicketDeals = ({ onCarregado }) => {
   };
 
   const criarPedido = async () => {
-    const titulo = novoTitulo.trim();
-    if (!titulo) return;
-
     setCriando(true);
     try {
       // Nasce sem etapa: o backend coloca no início do quadro padrão, e o card
       // já sai vinculado a esta conversa.
-      const { data } = await api.post("/deals", { title: titulo, ticketId });
+      const { data } = await api.post("/deals", { ticketId });
 
       // Reforço do vínculo. Se falhar, o pedido existe mas não aparece nesta
       // conversa — e quem acabou de criá-lo precisa saber disso.
@@ -220,8 +211,6 @@ const TicketDeals = ({ onCarregado }) => {
         );
       }
 
-      setDialogoAberto(false);
-      setNovoTitulo("");
       await carregar();
       // Abre o pedido novo já expandido: quem acabou de criar quer lançar os
       // itens, não procurar o card na lista.
@@ -255,9 +244,10 @@ const TicketDeals = ({ onCarregado }) => {
           <Button
             size="small"
             startIcon={<AddIcon />}
-            onClick={() => setDialogoAberto(true)}
+            disabled={criando}
+            onClick={criarPedido}
           >
-            Novo pedido
+            {criando ? "Criando…" : "Novo pedido"}
           </Button>
         )}
       </div>
@@ -268,47 +258,6 @@ const TicketDeals = ({ onCarregado }) => {
           nasce no funil, ligado a este cliente.
         </Typography>
       )}
-
-      <Dialog
-        open={dialogoAberto}
-        onClose={() => setDialogoAberto(false)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>Novo pedido para esta conversa</DialogTitle>
-        <DialogContent dividers>
-          <TextField
-            autoFocus
-            fullWidth
-            size="small"
-            variant="outlined"
-            label="O que o cliente pediu"
-            placeholder="Ex: Banner 2x1m em lona"
-            value={novoTitulo}
-            onChange={(e) => setNovoTitulo(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                criarPedido();
-              }
-            }}
-            helperText="O card entra no início do quadro padrão. Os itens e valores você lança em seguida."
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button color="inherit" onClick={() => setDialogoAberto(false)}>
-            Cancelar
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            disabled={!novoTitulo.trim() || criando}
-            onClick={criarPedido}
-          >
-            {criando ? "Criando…" : "Criar pedido"}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {deals.map(deal => {
         const estaAberto = aberto === deal.id;

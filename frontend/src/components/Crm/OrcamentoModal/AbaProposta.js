@@ -175,16 +175,6 @@ const AbaProposta = ({ deal, onSalvo }) => {
 
         <div className={classes.grade}>
           <TextField
-            label="Referência"
-            size="small"
-            variant="outlined"
-            value={form.title || ""}
-            disabled={!podeEditar}
-            onChange={(e) => mudar("title", e.target.value)}
-            style={{ gridColumn: "1 / -1" }}
-          />
-
-          <TextField
             label="Data de entrega"
             type="date"
             size="small"

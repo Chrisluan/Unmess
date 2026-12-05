@@ -43,10 +43,6 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 const DealSchema = Yup.object().shape({
-  title: Yup.string()
-    .min(2, i18n.t("crm.dealModal.validation.titleShort"))
-    .max(120, i18n.t("crm.dealModal.validation.titleLong"))
-    .required(i18n.t("crm.dealModal.validation.titleRequired")),
   value: Yup.number()
     .min(0, i18n.t("crm.dealModal.validation.valueNegative"))
     .typeError(i18n.t("crm.dealModal.validation.valueInvalid")),
@@ -218,18 +214,6 @@ const DealModal = ({ open, onClose, dealId, stageId, boardId, stages, onSave }) 
         {({ touched, errors, isSubmitting }) => (
           <Form>
             <DialogContent dividers>
-              <Field
-                as={TextField}
-                label={i18n.t("crm.dealModal.form.title")}
-                name="title"
-                autoFocus
-                error={touched.title && Boolean(errors.title)}
-                helperText={touched.title && errors.title}
-                variant="outlined"
-                margin="dense"
-                fullWidth
-              />
-
               <Autocomplete
                 options={customers}
                 value={customerSelecionado}
