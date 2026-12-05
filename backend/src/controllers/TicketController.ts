@@ -15,6 +15,7 @@ import UpdateTicketService from "../services/TicketServices/UpdateTicketService"
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
 import formatBody from "../helpers/Mustache";
+import TicketStatus from "../models/TicketStatus";
 import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 import getCompanyId from "../helpers/GetCompanyId";
 import { TAB_RULES } from "../helpers/TicketTabRules";
@@ -232,7 +233,7 @@ export const update = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const ticketData: TicketData = req.body;
-  const { isTransfer, notaDeTransferencia } = req.body;
+  const { isTransfer, notaDeTransferencia, enviarMensagemDeFinalizacao } = req.body;
 
   await garantirAcessoAoTicket(req, ticketId);
 
@@ -290,6 +291,19 @@ export const update = async (
   }
 
   if (ticket.status === "closed") {
+    if (enviarMensagemDeFinalizacao === true && ticket.closingStatusId) {
+      const motivo = await TicketStatus.findOne({
+        where: { id: ticket.closingStatusId, companyId: ticket.companyId }
+      });
+
+      if (motivo?.closingMessage?.trim()) {
+        await SendWhatsAppMessage({
+          body: formatBody(motivo.closingMessage, ticket),
+          ticket
+        });
+      }
+    }
+
     const whatsapp = await ShowWhatsAppService(ticket.whatsappId);
 
     const { farewellMessage } = whatsapp;

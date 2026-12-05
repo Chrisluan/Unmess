@@ -687,6 +687,8 @@ const messages = {
         buttons: { confirm: "Encaminhar", cancel: "Cancelar" },
       },
       closeTicketModal: {
+        closingMessage: "Mensagem automática",
+        sendClosingMessage: "Enviar esta mensagem ao cliente",
         title: "Encerrar conversa",
         status: "Motivo do encerramento",
         none: "Sem motivo",
@@ -1115,6 +1117,8 @@ const messages = {
           },
           success: "Status salvo com sucesso!",
           modal: {
+            closingMessage: "Mensagem automática de finalização",
+            closingMessageHelp: "Enviada ao cliente ao finalizar com este motivo, se o atendente confirmar. Aceita {{name}}.",
             title: {
               add: "Adicionar Status",
               edit: "Editar Status",

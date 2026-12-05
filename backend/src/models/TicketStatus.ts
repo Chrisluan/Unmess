@@ -9,7 +9,8 @@ import {
   AllowNull,
   Default,
   ForeignKey,
-  BelongsTo
+  BelongsTo,
+  DataType
 } from "sequelize-typescript";
 import Company from "./Company";
 
@@ -26,6 +27,9 @@ class TicketStatus extends Model<TicketStatus> {
 
   @Column
   color: string;
+
+  @Column(DataType.TEXT)
+  closingMessage: string;
 
   @Default("closed")
   @Column

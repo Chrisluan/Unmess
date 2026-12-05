@@ -600,6 +600,8 @@ const messages = {
         buttons: { confirm: "Forward", cancel: "Cancel" },
       },
       closeTicketModal: {
+        closingMessage: "Automatic message",
+        sendClosingMessage: "Send this message to the customer",
         title: "Close chat",
         status: "Closing reason",
         none: "No reason",
@@ -947,6 +949,8 @@ const messages = {
           },
           success: "Status saved successfully!",
           modal: {
+            closingMessage: "Automatic closing message",
+            closingMessageHelp: "Sent to the customer when closing with this reason, if the agent confirms. Supports {{name}}.",
             title: {
               add: "Add Status",
               edit: "Edit Status",
