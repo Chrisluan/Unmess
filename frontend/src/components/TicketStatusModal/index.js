@@ -45,6 +45,7 @@ const TicketStatusModal = ({ open, onClose, ticketStatus }) => {
 		name: "",
 		color: "#546E7A",
 		type: "closed",
+		closingMessage: "",
 	};
 
 	const [status, setStatus] = useState(initialState);
@@ -56,6 +57,7 @@ const TicketStatusModal = ({ open, onClose, ticketStatus }) => {
 				name: ticketStatus.name,
 				color: ticketStatus.color || "#546E7A",
 				type: ticketStatus.type,
+				closingMessage: ticketStatus.closingMessage || "",
 			});
 			setIsDefault(ticketStatus.isDefault);
 		} else {
@@ -146,6 +148,17 @@ const TicketStatusModal = ({ open, onClose, ticketStatus }) => {
 									</Field>
 								</FormControl>
 							</div>
+							<Field
+								as={TextField}
+								label={i18n.t("settings.ticketStatuses.modal.closingMessage")}
+								name="closingMessage"
+								helperText={i18n.t("settings.ticketStatuses.modal.closingMessageHelp", { name: "{{name}}" })}
+								variant="outlined"
+								margin="dense"
+								multiline
+								minRows={3}
+								fullWidth
+							/>
 							<FormControlLabel
 								control={
 									<Checkbox

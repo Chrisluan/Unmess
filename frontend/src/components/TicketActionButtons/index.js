@@ -45,13 +45,14 @@ const TicketActionButtons = ({ ticket, painelAberto, onTogglePainel, children })
 	const { user } = useContext(AuthContext);
 	const [closeModalOpen, setCloseModalOpen] = useState(false);
 
-	const handleUpdateTicketStatus = async (status, userId, closingStatusId) => {
+	const handleUpdateTicketStatus = async (status, userId, closingStatusId, enviarMensagemDeFinalizacao) => {
 		setLoading(true);
 		try {
 			await api.put(`/tickets/${ticket.id}`, {
 				status: status,
 				userId: userId || null,
 				...(closingStatusId ? { closingStatusId } : {}),
+				...(enviarMensagemDeFinalizacao ? { enviarMensagemDeFinalizacao: true } : {}),
 			});
 
 			setLoading(false);
@@ -75,7 +76,7 @@ const TicketActionButtons = ({ ticket, painelAberto, onTogglePainel, children })
 				open={closeModalOpen}
 				loading={loading}
 				onClose={() => setCloseModalOpen(false)}
-				onConfirm={closingStatusId => handleUpdateTicketStatus("closed", user?.id, closingStatusId)}
+				onConfirm={(closingStatusId, enviarMensagem) => handleUpdateTicketStatus("closed", user?.id, closingStatusId, enviarMensagem)}
 			/>
 			{ticket.id && (
 				<TransferTicketModal

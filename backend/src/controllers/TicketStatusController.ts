@@ -15,11 +15,11 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { name, color, type, isDefault } = req.body;
+  const { name, color, closingMessage, type, isDefault } = req.body;
 
   const companyId = getCompanyId(req);
   const status = await comConsistencia(companyId, "statusDeTicket", transaction =>
-    CreateTicketStatusService({ name, color, type, isDefault, companyId, transaction })
+    CreateTicketStatusService({ name, color, closingMessage, type, isDefault, companyId, transaction })
   );
 
   const io = getIO();
@@ -36,7 +36,7 @@ export const update = async (
   res: Response
 ): Promise<Response> => {
   const { ticketStatusId } = req.params;
-  const { name, color, type, isDefault } = req.body;
+  const { name, color, closingMessage, type, isDefault } = req.body;
 
   // Desmarcar o padrão ou mudar o tipo pode deixar o fechamento automático
   // sem motivo; o motor recusa e diz o que falta.
@@ -46,6 +46,7 @@ export const update = async (
       id: ticketStatusId,
       name,
       color,
+      closingMessage,
       type,
       isDefault,
       companyId,

@@ -6,6 +6,7 @@ import TicketStatus from "../../models/TicketStatus";
 interface Request {
   name: string;
   color?: string;
+  closingMessage?: string | null;
   type?: string;
   isDefault?: boolean;
   companyId: number;
@@ -15,6 +16,7 @@ interface Request {
 const CreateTicketStatusService = async ({
   name,
   color,
+  closingMessage,
   type = "closed",
   isDefault = false,
   companyId,
@@ -39,7 +41,7 @@ const CreateTicketStatusService = async ({
   }
 
   const status = await TicketStatus.create(
-    { name, color, type, isDefault, companyId },
+    { name, color, closingMessage: closingMessage || null, type, isDefault, companyId },
     { transaction }
   );
 

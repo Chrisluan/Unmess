@@ -7,6 +7,7 @@ interface Request {
   id: string | number;
   name?: string;
   color?: string;
+  closingMessage?: string | null;
   type?: string;
   isDefault?: boolean;
   companyId: number;
@@ -19,6 +20,7 @@ const UpdateTicketStatusService = async ({
   id,
   name,
   color,
+  closingMessage,
   type,
   isDefault,
   companyId,
@@ -43,7 +45,13 @@ const UpdateTicketStatusService = async ({
     );
   }
 
-  await status.update({ name, color, type, isDefault }, { transaction });
+  await status.update({
+      name,
+      color,
+      closingMessage: closingMessage === undefined ? status.closingMessage : closingMessage || null,
+      type,
+      isDefault
+    }, { transaction });
 
   return status;
 };

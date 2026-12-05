@@ -605,6 +605,8 @@ const messages = {
         buttons: { confirm: "Reenviar", cancel: "Cancelar" },
       },
       closeTicketModal: {
+        closingMessage: "Mensaje automático",
+        sendClosingMessage: "Enviar este mensaje al cliente",
         title: "Cerrar chat",
         status: "Motivo del cierre",
         none: "Sin motivo",
@@ -953,6 +955,8 @@ const messages = {
           },
           success: "¡Estado guardado con éxito!",
           modal: {
+            closingMessage: "Mensaje automático de cierre",
+            closingMessageHelp: "Se envía al cliente al cerrar con este motivo, si el agente lo confirma. Acepta {{name}}.",
             title: {
               add: "Agregar Estado",
               edit: "Editar Estado",

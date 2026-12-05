@@ -2,6 +2,8 @@ import React, { useContext, useEffect, useState } from "react";
 
 import makeStyles from "@mui/styles/makeStyles";
 import Typography from "@mui/material/Typography";
+import Checkbox from "@mui/material/Checkbox";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import CircularProgress from "@mui/material/CircularProgress";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 
@@ -53,13 +55,17 @@ const CloseTicketModal = ({ open, onClose, onConfirm, loading }) => {
   const { isEnabled } = useContext(AttendanceSettingsContext);
   const [statuses, setStatuses] = useState([]);
   const [selected, setSelected] = useState("");
+  const [enviarMensagem, setEnviarMensagem] = useState(true);
   const [fetching, setFetching] = useState(false);
 
   const required = isEnabled("requireClosingStatus");
+  const mensagemDoMotivo =
+    statuses.find((status) => status.id === selected)?.closingMessage?.trim() || "";
 
   useEffect(() => {
     if (!open) return;
     setSelected("");
+    setEnviarMensagem(true);
 
     const fetchStatuses = async () => {
       setFetching(true);
@@ -91,7 +97,7 @@ const CloseTicketModal = ({ open, onClose, onConfirm, loading }) => {
       }
       rotuloCancelar={i18n.t("closeTicketModal.buttons.cancel")}
       rotuloConfirmar={i18n.t("closeTicketModal.buttons.confirm")}
-      onConfirmar={() => onConfirm(selected || null)}
+      onConfirmar={() => onConfirm(selected || null, Boolean(mensagemDoMotivo) && enviarMensagem)}
       confirmarDesabilitado={required && !selected}
       carregando={loading}
     >
@@ -127,6 +133,27 @@ const CloseTicketModal = ({ open, onClose, onConfirm, loading }) => {
           </div>
         )}
       </SecaoDaJanela>
+      {mensagemDoMotivo && (
+        <SecaoDaJanela rotulo={i18n.t("closeTicketModal.closingMessage")}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ whiteSpace: "pre-wrap", mb: 1 }}
+          >
+            {mensagemDoMotivo}
+          </Typography>
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={enviarMensagem}
+                onChange={(e) => setEnviarMensagem(e.target.checked)}
+                color="primary"
+              />
+            }
+            label={i18n.t("closeTicketModal.sendClosingMessage")}
+          />
+        </SecaoDaJanela>
+      )}
     </Janela>
   );
 };
